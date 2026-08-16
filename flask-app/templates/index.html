@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Extrusora PET - Control</title>
+  <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body>
+  <div class="app">
+
+    <header class="header">
+      <div class="header-left">
+        <span class="status-dot" id="statusDot"></span>
+        <h1 class="header-title">Extrusora PET</h1>
+        <span class="header-status" id="statusText">Conectando...</span>
+      </div>
+      <div class="header-right">
+        <button class="btn btn-danger" id="btnEmergency">PARO</button>
+      </div>
+    </header>
+
+    <div class="main-layout">
+
+      <!-- Panel OLED simulado -->
+      <div class="oled-panel">
+        <div class="oled-frame">
+          <div class="oled-screen" id="oledScreen">
+            <div class="oled-line oled-title">EXTRUSORA PET</div>
+            <div class="oled-line oled-separator">----------------</div>
+            <div class="oled-line">SISTEMA LISTO</div>
+            <div class="oled-line">&nbsp;</div>
+            <div class="oled-line">ESPERANDO ESP32</div>
+          </div>
+        </div>
+        <div class="oled-label">Vista OLED (128x64)</div>
+      </div>
+
+      <!-- Menu principal -->
+      <div class="control-panel">
+
+        <!-- MENU PRINCIPAL -->
+        <div class="menu-view active" id="viewMenu">
+          <div class="menu-title">Menu Principal</div>
+          <button class="menu-item" data-view="viewConfig">
+            <span class="menu-icon">&#9881;</span>
+            <span>CONFIGURACION</span>
+            <span class="menu-arrow">&rsaquo;</span>
+          </button>
+          <button class="menu-item" data-view="viewCalentamiento">
+            <span class="menu-icon">&#9832;</span>
+            <span>CALENTAMIENTO</span>
+            <span class="menu-arrow">&rsaquo;</span>
+          </button>
+          <button class="menu-item" data-view="viewMotor">
+            <span class="menu-icon">&#9211;</span>
+            <span>MOTOR</span>
+            <span class="menu-arrow">&rsaquo;</span>
+          </button>
+          <button class="menu-item" data-view="viewEstado">
+            <span class="menu-icon">&#9783;</span>
+            <span>ESTADO</span>
+            <span class="menu-arrow">&rsaquo;</span>
+          </button>
+        </div>
+
+        <!-- CONFIGURACION -->
+        <div class="menu-view" id="viewConfig">
+          <div class="menu-header">
+            <button class="btn-back" id="backConfig">&lsaquo; Menu</button>
+            <span class="menu-title">Configuracion</span>
+          </div>
+
+          <div class="config-block">
+            <label class="config-label">Temp Zona 1 (C)</label>
+            <div class="config-adjuster">
+              <button class="adj-btn" data-action="set_temp_zona1" data-step="-5">&minus;</button>
+              <span class="adj-value" id="cfgTempZona1">180</span>
+              <button class="adj-btn" data-action="set_temp_zona1" data-step="5">+</button>
+            </div>
+          </div>
+
+          <div class="config-block">
+            <label class="config-label">Temp Zona 2 (C)</label>
+            <div class="config-adjuster">
+              <button class="adj-btn" data-action="set_temp_zona2" data-step="-5">&minus;</button>
+              <span class="adj-value" id="cfgTempZona2">190</span>
+              <button class="adj-btn" data-action="set_temp_zona2" data-step="5">+</button>
+            </div>
+          </div>
+
+          <div class="config-block">
+            <label class="config-label">Velocidad Motor (%)</label>
+            <div class="config-adjuster">
+              <button class="adj-btn" data-action="set_velocidad" data-step="-5">&minus;</button>
+              <span class="adj-value" id="cfgVelocidad">40</span>
+              <button class="adj-btn" data-action="set_velocidad" data-step="5">+</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- CALENTAMIENTO -->
+        <div class="menu-view" id="viewCalentamiento">
+          <div class="menu-header">
+            <button class="btn-back" id="backCalentamiento">&lsaquo; Menu</button>
+            <span class="menu-title">Calentamiento</span>
+          </div>
+
+          <div class="sensor-row">
+            <div class="sensor-card">
+              <span class="sensor-label">T1 Actual</span>
+              <span class="sensor-value" id="calT1Actual">25</span>
+              <span class="sensor-unit">C</span>
+            </div>
+            <div class="sensor-card">
+              <span class="sensor-label">T1 Objetivo</span>
+              <span class="sensor-value sensor-target" id="calT1Target">180</span>
+              <span class="sensor-unit">C</span>
+            </div>
+          </div>
+
+          <div class="sensor-row">
+            <div class="sensor-card">
+              <span class="sensor-label">T2 Actual</span>
+              <span class="sensor-value" id="calT2Actual">25</span>
+              <span class="sensor-unit">C</span>
+            </div>
+            <div class="sensor-card">
+              <span class="sensor-label">T2 Objetivo</span>
+              <span class="sensor-value sensor-target" id="calT2Target">190</span>
+              <span class="sensor-unit">C</span>
+            </div>
+          </div>
+
+          <button class="btn-toggle" id="btnCalentamiento">
+            <span class="toggle-status" id="calStatus">OFF</span>
+            <span class="toggle-label">PULSAR PARA INICIAR</span>
+          </button>
+        </div>
+
+        <!-- MOTOR -->
+        <div class="menu-view" id="viewMotor">
+          <div class="menu-header">
+            <button class="btn-back" id="backMotor">&lsaquo; Menu</button>
+            <span class="menu-title">Motor</span>
+          </div>
+
+          <div class="sensor-row">
+            <div class="sensor-card">
+              <span class="sensor-label">Velocidad</span>
+              <span class="sensor-value" id="motVelocidad">40</span>
+              <span class="sensor-unit">%</span>
+            </div>
+            <div class="sensor-card">
+              <span class="sensor-label">RPM</span>
+              <span class="sensor-value" id="motRPM">0</span>
+              <span class="sensor-unit">RPM</span>
+            </div>
+          </div>
+
+          <button class="btn-toggle" id="btnMotor">
+            <span class="toggle-status" id="motStatus">OFF</span>
+            <span class="toggle-label">PULSAR PARA ARRANCAR</span>
+          </button>
+        </div>
+
+        <!-- ESTADO -->
+        <div class="menu-view" id="viewEstado">
+          <div class="menu-header">
+            <button class="btn-back" id="backEstado">&lsaquo; Menu</button>
+            <span class="menu-title">Estado del Sistema</span>
+          </div>
+
+          <div class="status-grid">
+            <div class="status-item">
+              <span class="status-label">Calentamiento</span>
+              <span class="status-badge" id="estCal">OFF</span>
+            </div>
+            <div class="status-item">
+              <span class="status-label">Motor</span>
+              <span class="status-badge" id="estMot">OFF</span>
+            </div>
+            <div class="status-item">
+              <span class="status-label">T1</span>
+              <span class="status-val" id="estT1">25 C</span>
+            </div>
+            <div class="status-item">
+              <span class="status-label">T2</span>
+              <span class="status-val" id="estT2">25 C</span>
+            </div>
+            <div class="status-item">
+              <span class="status-label">RPM</span>
+              <span class="status-val" id="estRPM">0</span>
+            </div>
+            <div class="status-item">
+              <span class="status-label">WiFi ESP32</span>
+              <span class="status-badge" id="estWifi">--</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Grafico historico -->
+    <div class="chart-section">
+      <div class="chart-header">
+        <span class="chart-title">Historico en tiempo real</span>
+        <div class="chart-tabs">
+          <button class="tab active" data-window="60">1 min</button>
+          <button class="tab" data-window="300">5 min</button>
+          <button class="tab" data-window="1800">30 min</button>
+        </div>
+      </div>
+      <canvas id="chartCanvas" width="800" height="180"></canvas>
+      <div class="chart-legend">
+        <span class="legend-item"><span class="legend-line legend-temp"></span> Temperatura (C)</span>
+        <span class="legend-item"><span class="legend-line legend-rpm"></span> RPM</span>
+      </div>
+    </div>
+
+    <!-- Log de eventos -->
+    <div class="log-panel">
+      <div class="panel-title">Registro de eventos</div>
+      <div id="logList" class="log-list">
+        <div class="log-item log-info">
+          <span class="log-time">--:--</span>
+          Sistema iniciado
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
