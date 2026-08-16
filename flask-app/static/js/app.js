@@ -195,6 +195,15 @@ document.querySelectorAll('.adj-btn').forEach(function(btn) {
     var currentEl = this.parentElement.querySelector('.adj-value');
     var current = parseInt(currentEl.textContent);
     var newVal = current + step;
+
+    if (action === 'set_temp_zona1' || action === 'set_temp_zona2') {
+      if (newVal < 50) newVal = 50;
+      if (newVal > 280) newVal = 280;
+    } else if (action === 'set_velocidad') {
+      if (newVal < 0) newVal = 0;
+      if (newVal > 100) newVal = 100;
+    }
+
     sendCommand(action, newVal);
   });
 });

@@ -103,12 +103,12 @@ def send_command():
 
     elif action == 'set_temp_zona1':
         val = int(data.get('value', 180))
-        machine_state['temp_zona1'] = max(0, min(250, val))
+        machine_state['temp_zona1'] = max(50, min(280, val))
         pending_commands.append({'action': 'set_temp_zona1', 'value': machine_state['temp_zona1']})
 
     elif action == 'set_temp_zona2':
         val = int(data.get('value', 190))
-        machine_state['temp_zona2'] = max(0, min(250, val))
+        machine_state['temp_zona2'] = max(50, min(280, val))
         pending_commands.append({'action': 'set_temp_zona2', 'value': machine_state['temp_zona2']})
 
     elif action == 'set_velocidad':
@@ -159,11 +159,11 @@ def handle_web_command(data):
             pending_commands.append({'action': 'set_motor', 'value': machine_state['motor']})
 
         elif action == 'set_temp_zona1':
-            machine_state['temp_zona1'] = max(0, min(250, int(data.get('value', 180))))
+            machine_state['temp_zona1'] = max(50, min(280, int(data.get('value', 180))))
             pending_commands.append({'action': 'set_temp_zona1', 'value': machine_state['temp_zona1']})
 
         elif action == 'set_temp_zona2':
-            machine_state['temp_zona2'] = max(0, min(250, int(data.get('value', 190))))
+            machine_state['temp_zona2'] = max(50, min(280, int(data.get('value', 190))))
             pending_commands.append({'action': 'set_temp_zona2', 'value': machine_state['temp_zona2']})
 
         elif action == 'set_velocidad':
