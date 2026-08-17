@@ -1,13 +1,25 @@
-from machine import Pin, disable_irq, enable_irq
+from machine import Pin, ADC, disable_irq, enable_irq
 import time
+import math
 
-# MAX6675
-_clk = Pin(18, Pin.OUT, value=0)
-_cs = Pin(17, Pin.OUT, value=1)
-_do = Pin(19, Pin.IN)
+# Termistor NTC 100K (zona 1) - divisor de voltaje
+# 3.3V --[R_SERIE 4.7k]--+--[NTC 100K]-- GND
+#                        |
+#                    GPIO35 (ADC1)
+# Ninguno de los pines antiguos del MAX6675 (16/17/23) tiene ADC,
+# por eso se usa GPIO35, que si es un pin ADC1 libre.
+_TEMP_PIN = 35
+_R_SERIE = 4700.0      # resistencia pull-up del divisor (ohm)
+_R0 = 100000.0         # resistencia nominal del NTC a 25 C (ohm)
+_T0 = 298.15           # 25 C en Kelvin
+_BETA = 3950.0         # coeficiente Beta del termistor
+_VCC = 3.3
 
-# FC-03 RPM
-_rpm_pin = Pin(2, Pin.IN, Pin.PULL_UP)
+_adc_temp = ADC(Pin(_TEMP_PIN))
+_adc_temp.atten(ADC.ATTN_11DB)
+
+# FC-03 RPM (GPIO34: solo entrada, sin resistencia pull interna)
+_rpm_pin = Pin(34, Pin.IN)
 _RANURAS = 20
 _pulsos = 0
 _ultimo_calc = time.ticks_ms()
@@ -22,20 +34,18 @@ _rpm_pin.irq(trigger=Pin.IRQ_FALLING, handler=_isr)
 
 
 def leer_temp():
-    v = 0
-    _cs.value(0)
-    time.sleep_us(10)
-    for i in range(15, -1, -1):
-        _clk.value(1)
-        time.sleep_us(10)
-        if _do.value():
-            v |= (1 << i)
-        _clk.value(0)
-        time.sleep_us(10)
-    _cs.value(1)
-    if v & 0x04:
+    try:
+        total_uv = 0
+        for _ in range(8):
+            total_uv += _adc_temp.read_uv()
+        v = (total_uv / 8) / 1000000.0
+        if v <= 0 or v >= _VCC:
+            return -1.0
+        r_ntc = _R_SERIE * v / (_VCC - v)
+        inv_t = (1.0 / _T0) + (1.0 / _BETA) * math.log(r_ntc / _R0)
+        return (1.0 / inv_t) - 273.15
+    except:
         return -1.0
-    return (v >> 3) * 0.25
 
 
 def leer_rpm():

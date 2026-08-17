@@ -1,4 +1,4 @@
-from machine import Pin, I2C
+from machine import Pin, I2C, PWM
 import ssd1306
 import sensores
 import time
@@ -24,8 +24,8 @@ VELOCIDAD_MAX = 100
 # OLED SSD1306 128x64
 # =========================================================
 
-SDA_PIN = 8
-SCL_PIN = 9
+SDA_PIN = 21
+SCL_PIN = 22
 
 i2c = I2C(0, sda=Pin(SDA_PIN), scl=Pin(SCL_PIN), freq=100000)
 oled = ssd1306.SSD1306_I2C(128, 64, i2c, addr=0x3C)
@@ -35,30 +35,54 @@ oled = ssd1306.SSD1306_I2C(128, 64, i2c, addr=0x3C)
 # ENCODER HW-040
 # =========================================================
 
-ENC_CLK = Pin(4, Pin.IN, Pin.PULL_UP)
-ENC_DT = Pin(5, Pin.IN, Pin.PULL_UP)
-ENC_SW = Pin(6, Pin.IN, Pin.PULL_UP)
+ENC_CLK = Pin(18, Pin.IN, Pin.PULL_UP)
+ENC_DT = Pin(19, Pin.IN, Pin.PULL_UP)
+ENC_SW = Pin(5, Pin.IN, Pin.PULL_UP)
 
 
 # =========================================================
-# RELES
+# RELES DE CALEFACCION (independientes por zona)
 # =========================================================
 
-RELE_RESISTENCIA = Pin(15, Pin.OUT)
-RELE_MOTOR = Pin(16, Pin.OUT)
+RELE_CAL_ZONA1 = Pin(32, Pin.OUT)
+RELE_CAL_ZONA2 = Pin(33, Pin.OUT)
 
-RESISTENCIA_ON = 1
-RESISTENCIA_OFF = 0
-MOTOR_ON = 0
-MOTOR_OFF = 1
+CAL_ON = 1
+CAL_OFF = 0
+
+
+# =========================================================
+# MOTOR - DRIVER DE PASOS DM542
+# PUL: pulsos de paso, DIR: sentido, ENA: habilita el driver
+# Motor: 200 pasos/vuelta. 100% de velocidad = 60 RPM = 200 Hz
+# =========================================================
+
+DM542_PUL = Pin(25, Pin.OUT)
+DM542_DIR = Pin(26, Pin.OUT)
+DM542_ENA = Pin(27, Pin.OUT)
+
+PASOS_POR_VUELTA = 200
+RPM_MAXIMO = 60
+MOTOR_DIR = 0     # sentido fijo de extrusion (invertir si gira al reves)
+ENA_ON = 0        # habilita el driver (activo en bajo, tipico DM542)
+ENA_OFF = 1
+
+DM542_DIR.value(MOTOR_DIR)
+DM542_ENA.value(ENA_OFF)
+
+pwm_motor = PWM(DM542_PUL)
+pwm_motor.freq(1)
+pwm_motor.duty(0)
 
 
 # =========================================================
 # APAGAR TODO AL ARRANCAR
 # =========================================================
 
-RELE_RESISTENCIA.value(RESISTENCIA_OFF)
-RELE_MOTOR.value(MOTOR_OFF)
+RELE_CAL_ZONA1.value(CAL_OFF)
+RELE_CAL_ZONA2.value(CAL_OFF)
+pwm_motor.duty(0)
+DM542_ENA.value(ENA_OFF)
 
 
 # =========================================================
@@ -83,7 +107,8 @@ rpm_actual = 0.0
 # ESTADOS
 # =========================================================
 
-calentamiento = False
+calentamiento1 = False
+calentamiento2 = False
 motor = False
 wifi_ok = False
 web_ok = False
@@ -159,7 +184,8 @@ def enviar_web():
             "temp": temp_actual1,
             "temp2": temp_actual2,
             "rpm": rpm_actual,
-            "calentamiento": calentamiento,
+            "calentamiento1": calentamiento1,
+            "calentamiento2": calentamiento2,
             "motor": motor,
             "temp_zona1": temp_zona1,
             "temp_zona2": temp_zona2,
@@ -186,17 +212,25 @@ def enviar_web():
 # =========================================================
 
 def procesar_comandos(comandos):
-    global temp_zona1, temp_zona2, velocidad_motor, calentamiento, motor
+    global temp_zona1, temp_zona2, velocidad_motor
+    global calentamiento1, calentamiento2, motor
 
     for cmd in comandos:
         accion = cmd.get("action")
 
-        if accion == "set_calentamiento":
-            calentamiento = bool(cmd.get("value"))
-            if calentamiento:
-                encender_resistencia()
+        if accion == "set_calentamiento1":
+            calentamiento1 = bool(cmd.get("value"))
+            if calentamiento1:
+                encender_resistencia1()
             else:
-                apagar_resistencia()
+                apagar_resistencia1()
+
+        elif accion == "set_calentamiento2":
+            calentamiento2 = bool(cmd.get("value"))
+            if calentamiento2:
+                encender_resistencia2()
+            else:
+                apagar_resistencia2()
 
         elif accion == "set_motor":
             motor = bool(cmd.get("value"))
@@ -216,9 +250,11 @@ def procesar_comandos(comandos):
         elif accion == "set_velocidad":
             val = int(cmd.get("value", velocidad_motor))
             velocidad_motor = max(VELOCIDAD_MIN, min(VELOCIDAD_MAX, val))
+            actualizar_motor_pwm()
 
         elif accion == "emergency_stop":
-            calentamiento = False
+            calentamiento1 = False
+            calentamiento2 = False
             motor = False
             apagar_todo()
 
@@ -312,20 +348,19 @@ def mostrar_calentamiento():
     limpiar()
     mostrar("CALENTAMIENTO", 8, 0)
     mostrar("----------------", 0, 10)
-    mostrar("T1:", 0, 21)
-    mostrar(str(temp_actual1), 25, 21)
-    mostrar("/", 52, 21)
-    mostrar(str(temp_zona1), 65, 21)
-    mostrar("T2:", 0, 32)
-    mostrar(str(temp_actual2), 25, 32)
-    mostrar("/", 52, 32)
-    mostrar(str(temp_zona2), 65, 32)
-    if calentamiento:
-        mostrar("CAL: ON", 35, 43)
-        mostrar("PULSAR PARAR", 8, 54)
-    else:
-        mostrar("CAL: OFF", 32, 43)
-        mostrar("PULSAR INICIAR", 0, 54)
+
+    if seleccion == 0:
+        mostrar(">", 0, 21)
+    mostrar("Z1:" + str(int(temp_actual1)) + "/" + str(temp_zona1), 9, 21)
+    mostrar("ON" if calentamiento1 else "OFF", 104, 21)
+
+    if seleccion == 1:
+        mostrar(">", 0, 32)
+    mostrar("Z2:" + str(int(temp_actual2)) + "/" + str(temp_zona2), 9, 32)
+    mostrar("ON" if calentamiento2 else "OFF", 104, 32)
+
+    mostrar("GIRAR: ZONA", 8, 44)
+    mostrar("PULSAR: ON/OFF", 0, 54)
     oled.show()
 
 def mostrar_motor():
@@ -349,17 +384,12 @@ def mostrar_estado():
     mostrar("ESTADO SISTEMA", 0, 0)
     icono_wifi()
     mostrar("----------------", 0, 10)
-    if calentamiento:
-        mostrar("CAL: ON", 0, 20)
-    else:
-        mostrar("CAL: OFF", 0, 20)
-    if motor:
-        mostrar("MOT: ON", 68, 20)
-    else:
-        mostrar("MOT: OFF", 68, 20)
-    mostrar("T1: " + str(temp_actual1) + " C", 0, 32)
-    mostrar("T2: " + str(temp_actual2) + " C", 0, 43)
-    mostrar("RPM: " + str(int(rpm_actual)), 0, 54)
+    mostrar("Z1:" + ("ON " if calentamiento1 else "OFF"), 0, 20)
+    mostrar("Z2:" + ("ON " if calentamiento2 else "OFF"), 68, 20)
+    mostrar("MOTOR: " + ("ON" if motor else "OFF"), 0, 29)
+    mostrar("T1: " + str(int(temp_actual1)) + " C", 0, 38)
+    mostrar("T2: " + str(int(temp_actual2)) + " C", 0, 47)
+    mostrar("RPM: " + str(int(rpm_actual)), 0, 56)
     oled.show()
 
 
@@ -387,24 +417,48 @@ def refrescar_pantalla_actual():
 
 
 # =========================================================
-# CONTROL DE RELES
+# CONTROL DE RELES DE CALEFACCION
 # =========================================================
 
-def encender_resistencia():
-    RELE_RESISTENCIA.value(RESISTENCIA_ON)
+def encender_resistencia1():
+    RELE_CAL_ZONA1.value(CAL_ON)
 
-def apagar_resistencia():
-    RELE_RESISTENCIA.value(RESISTENCIA_OFF)
+def apagar_resistencia1():
+    RELE_CAL_ZONA1.value(CAL_OFF)
+
+def encender_resistencia2():
+    RELE_CAL_ZONA2.value(CAL_ON)
+
+def apagar_resistencia2():
+    RELE_CAL_ZONA2.value(CAL_OFF)
+
+
+# =========================================================
+# CONTROL DEL MOTOR (DRIVER DM542)
+# velocidad_motor (0-100 %) -> frecuencia de pulsos (0-200 Hz)
+# 200 Hz = PASOS_POR_VUELTA * (RPM_MAXIMO / 60) = 100% = 60 RPM
+# =========================================================
+
+def actualizar_motor_pwm():
+    if motor and velocidad_motor > 0:
+        freq_hz = int(velocidad_motor * PASOS_POR_VUELTA * RPM_MAXIMO / 100 / 60)
+        pwm_motor.freq(max(1, freq_hz))
+        pwm_motor.duty(512)
+    else:
+        pwm_motor.duty(0)
 
 def encender_motor():
-    RELE_MOTOR.value(MOTOR_ON)
+    DM542_ENA.value(ENA_ON)
+    actualizar_motor_pwm()
 
 def apagar_motor():
-    RELE_MOTOR.value(MOTOR_OFF)
+    pwm_motor.duty(0)
+    DM542_ENA.value(ENA_OFF)
 
 def apagar_todo():
-    RELE_RESISTENCIA.value(RESISTENCIA_OFF)
-    RELE_MOTOR.value(MOTOR_OFF)
+    apagar_resistencia1()
+    apagar_resistencia2()
+    apagar_motor()
 
 
 # =========================================================
@@ -495,8 +549,8 @@ INTERVALO_SENSORES = 500
 
 
 # =========================================================
-# LECTURA DE SENSORES (MAX6675 zona 1, FC-03 RPM)
-# La zona 2 no tiene termopar fisico: se simula acercandose
+# LECTURA DE SENSORES (termistor NTC 100K zona 1, FC-03 RPM)
+# La zona 2 no tiene termistor fisico: se simula acercandose
 # al objetivo cuando el calentamiento esta activo.
 # =========================================================
 
@@ -507,7 +561,7 @@ def actualizar_sensores():
         temp_actual1 = round(lectura, 1)
     rpm_actual = round(sensores.leer_rpm(), 1)
 
-    if calentamiento and temp_actual2 < temp_zona2:
+    if calentamiento2 and temp_actual2 < temp_zona2:
         temp_actual2 = min(temp_zona2, temp_actual2 + 2)
     elif temp_actual2 > 25:
         temp_actual2 = max(25, temp_actual2 - 1)
@@ -555,6 +609,7 @@ while True:
                 mostrar_config()
             elif seleccion == 1:
                 pantalla = "calentamiento"
+                seleccion = 0
                 mostrar_calentamiento()
             elif seleccion == 2:
                 pantalla = "motor"
@@ -638,11 +693,13 @@ while True:
             velocidad_motor += 5
             if velocidad_motor > VELOCIDAD_MAX:
                 velocidad_motor = VELOCIDAD_MAX
+            actualizar_motor_pwm()
             mostrar_velocidad()
         elif giro == -1:
             velocidad_motor -= 5
             if velocidad_motor < VELOCIDAD_MIN:
                 velocidad_motor = VELOCIDAD_MIN
+            actualizar_motor_pwm()
             mostrar_velocidad()
         elif evento == "OK":
             pantalla = "config"
@@ -653,14 +710,24 @@ while True:
             seleccion = 2
             mostrar_config()
 
-    # CALENTAMIENTO
+    # CALENTAMIENTO (zona 1 y zona 2 independientes)
     elif pantalla == "calentamiento":
-        if evento == "OK":
-            calentamiento = not calentamiento
-            if calentamiento:
-                encender_resistencia()
+        if giro == 1 or giro == -1:
+            seleccion = 1 - seleccion
+            mostrar_calentamiento()
+        elif evento == "OK":
+            if seleccion == 0:
+                calentamiento1 = not calentamiento1
+                if calentamiento1:
+                    encender_resistencia1()
+                else:
+                    apagar_resistencia1()
             else:
-                apagar_resistencia()
+                calentamiento2 = not calentamiento2
+                if calentamiento2:
+                    encender_resistencia2()
+                else:
+                    apagar_resistencia2()
             mostrar_calentamiento()
         elif evento == "BACK":
             pantalla = "menu"
