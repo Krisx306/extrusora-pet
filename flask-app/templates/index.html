@@ -106,36 +106,43 @@
             <span class="menu-title">Calentamiento</span>
           </div>
 
-          <div class="sensor-row">
-            <div class="sensor-card">
-              <span class="sensor-label">T1 Actual</span>
-              <span class="sensor-value" id="calT1Actual">25</span>
-              <span class="sensor-unit">C</span>
+          <div class="zone-block">
+            <div class="sensor-row">
+              <div class="sensor-card">
+                <span class="sensor-label">T1 Actual</span>
+                <span class="sensor-value" id="calT1Actual">25</span>
+                <span class="sensor-unit">C</span>
+              </div>
+              <div class="sensor-card">
+                <span class="sensor-label">T1 Objetivo</span>
+                <span class="sensor-value sensor-target" id="calT1Target">180</span>
+                <span class="sensor-unit">C</span>
+              </div>
             </div>
-            <div class="sensor-card">
-              <span class="sensor-label">T1 Objetivo</span>
-              <span class="sensor-value sensor-target" id="calT1Target">180</span>
-              <span class="sensor-unit">C</span>
-            </div>
+            <button class="btn-toggle" id="btnCalentamiento1">
+              <span class="toggle-status" id="cal1Status">OFF</span>
+              <span class="toggle-label" id="cal1Label">ZONA 1 - PULSAR PARA INICIAR</span>
+            </button>
           </div>
 
-          <div class="sensor-row">
-            <div class="sensor-card">
-              <span class="sensor-label">T2 Actual</span>
-              <span class="sensor-value" id="calT2Actual">25</span>
-              <span class="sensor-unit">C</span>
+          <div class="zone-block">
+            <div class="sensor-row">
+              <div class="sensor-card">
+                <span class="sensor-label">T2 Actual</span>
+                <span class="sensor-value" id="calT2Actual">25</span>
+                <span class="sensor-unit">C</span>
+              </div>
+              <div class="sensor-card">
+                <span class="sensor-label">T2 Objetivo</span>
+                <span class="sensor-value sensor-target" id="calT2Target">190</span>
+                <span class="sensor-unit">C</span>
+              </div>
             </div>
-            <div class="sensor-card">
-              <span class="sensor-label">T2 Objetivo</span>
-              <span class="sensor-value sensor-target" id="calT2Target">190</span>
-              <span class="sensor-unit">C</span>
-            </div>
+            <button class="btn-toggle" id="btnCalentamiento2">
+              <span class="toggle-status" id="cal2Status">OFF</span>
+              <span class="toggle-label" id="cal2Label">ZONA 2 - PULSAR PARA INICIAR</span>
+            </button>
           </div>
-
-          <button class="btn-toggle" id="btnCalentamiento">
-            <span class="toggle-status" id="calStatus">OFF</span>
-            <span class="toggle-label">PULSAR PARA INICIAR</span>
-          </button>
         </div>
 
         <!-- MOTOR -->
@@ -173,8 +180,12 @@
 
           <div class="status-grid">
             <div class="status-item">
-              <span class="status-label">Calentamiento</span>
-              <span class="status-badge" id="estCal">OFF</span>
+              <span class="status-label">Calefaccion Z1</span>
+              <span class="status-badge" id="estCal1">OFF</span>
+            </div>
+            <div class="status-item">
+              <span class="status-label">Calefaccion Z2</span>
+              <span class="status-badge" id="estCal2">OFF</span>
             </div>
             <div class="status-item">
               <span class="status-label">Motor</span>

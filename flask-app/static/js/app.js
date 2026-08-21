@@ -72,9 +72,8 @@ function updateOLED(viewId) {
     lines = [
       { text: 'CALENTAMIENTO', cls: 'oled-title' },
       { text: '----------------', cls: 'oled-separator' },
-      { text: 'T1:' + (state.temp_actual1 || 25) + '  /' + (state.temp_zona1 || 180), cls: '' },
-      { text: 'T2:' + (state.temp_actual2 || 25) + '  /' + (state.temp_zona2 || 190), cls: '' },
-      { text: 'CAL: ' + (state.calentamiento ? 'ON' : 'OFF'), cls: '' },
+      { text: 'Z1:' + (state.temp_actual1 || 25) + '/' + (state.temp_zona1 || 180) + ' ' + (state.calentamiento1 ? 'ON' : 'OFF'), cls: '' },
+      { text: 'Z2:' + (state.temp_actual2 || 25) + '/' + (state.temp_zona2 || 190) + ' ' + (state.calentamiento2 ? 'ON' : 'OFF'), cls: '' },
     ];
   } else if (viewId === 'viewMotor') {
     lines = [
@@ -88,7 +87,8 @@ function updateOLED(viewId) {
     lines = [
       { text: 'ESTADO SISTEMA', cls: 'oled-title' },
       { text: '----------------', cls: 'oled-separator' },
-      { text: 'CAL:' + (state.calentamiento ? 'ON ' : 'OFF') + ' MOT:' + (state.motor ? 'ON' : 'OFF'), cls: '' },
+      { text: 'Z1:' + (state.calentamiento1 ? 'ON ' : 'OFF') + ' Z2:' + (state.calentamiento2 ? 'ON ' : 'OFF'), cls: '' },
+      { text: 'MOTOR: ' + (state.motor ? 'ON' : 'OFF'), cls: '' },
       { text: 'T1: ' + (state.temp_actual1 || 25) + ' C', cls: '' },
       { text: 'T2: ' + (state.temp_actual2 || 25) + ' C', cls: '' },
       { text: 'RPM: ' + Math.round(state.rpm_actual || 0), cls: '' },
@@ -114,17 +114,21 @@ function updateUI(s) {
   document.getElementById('cfgTempZona2').textContent = s.temp_zona2;
   document.getElementById('cfgVelocidad').textContent = s.velocidad_motor;
 
-  // Calentamiento
+  // Calentamiento (zona 1 y zona 2 independientes)
   document.getElementById('calT1Actual').textContent = s.temp_actual1;
   document.getElementById('calT1Target').textContent = s.temp_zona1;
   document.getElementById('calT2Actual').textContent = s.temp_actual2;
   document.getElementById('calT2Target').textContent = s.temp_zona2;
 
-  var btnCal = document.getElementById('btnCalentamiento');
-  var calSt = document.getElementById('calStatus');
-  calSt.textContent = s.calentamiento ? 'ON' : 'OFF';
-  btnCal.classList.toggle('on', s.calentamiento);
-  btnCal.querySelector('.toggle-label').textContent = s.calentamiento ? 'PULSAR PARA PARAR' : 'PULSAR PARA INICIAR';
+  var btnCal1 = document.getElementById('btnCalentamiento1');
+  document.getElementById('cal1Status').textContent = s.calentamiento1 ? 'ON' : 'OFF';
+  btnCal1.classList.toggle('on', s.calentamiento1);
+  document.getElementById('cal1Label').textContent = s.calentamiento1 ? 'ZONA 1 - PULSAR PARA PARAR' : 'ZONA 1 - PULSAR PARA INICIAR';
+
+  var btnCal2 = document.getElementById('btnCalentamiento2');
+  document.getElementById('cal2Status').textContent = s.calentamiento2 ? 'ON' : 'OFF';
+  btnCal2.classList.toggle('on', s.calentamiento2);
+  document.getElementById('cal2Label').textContent = s.calentamiento2 ? 'ZONA 2 - PULSAR PARA PARAR' : 'ZONA 2 - PULSAR PARA INICIAR';
 
   // Motor
   document.getElementById('motVelocidad').textContent = s.velocidad_motor;
@@ -137,9 +141,13 @@ function updateUI(s) {
   btnMot.querySelector('.toggle-label').textContent = s.motor ? 'PULSAR PARA PARAR' : 'PULSAR PARA ARRANCAR';
 
   // Estado
-  var estCal = document.getElementById('estCal');
-  estCal.textContent = s.calentamiento ? 'ON' : 'OFF';
-  estCal.className = 'status-badge ' + (s.calentamiento ? 'badge-on' : 'badge-off');
+  var estCal1 = document.getElementById('estCal1');
+  estCal1.textContent = s.calentamiento1 ? 'ON' : 'OFF';
+  estCal1.className = 'status-badge ' + (s.calentamiento1 ? 'badge-on' : 'badge-off');
+
+  var estCal2 = document.getElementById('estCal2');
+  estCal2.textContent = s.calentamiento2 ? 'ON' : 'OFF';
+  estCal2.className = 'status-badge ' + (s.calentamiento2 ? 'badge-on' : 'badge-off');
 
   var estMot = document.getElementById('estMot');
   estMot.textContent = s.motor ? 'ON' : 'OFF';
@@ -174,8 +182,12 @@ function sendCommand(action, value) {
 }
 
 // Botones toggle
-document.getElementById('btnCalentamiento').addEventListener('click', function() {
-  sendCommand('toggle_calentamiento');
+document.getElementById('btnCalentamiento1').addEventListener('click', function() {
+  sendCommand('toggle_calentamiento1');
+});
+
+document.getElementById('btnCalentamiento2').addEventListener('click', function() {
+  sendCommand('toggle_calentamiento2');
 });
 
 document.getElementById('btnMotor').addEventListener('click', function() {

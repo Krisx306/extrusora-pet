@@ -175,6 +175,10 @@ body {
   text-align: center; font-family: monospace;
 }
 
+/* Zone blocks (calefaccion independiente por zona) */
+.zone-block { margin-bottom: 18px; }
+.zone-block:last-child { margin-bottom: 0; }
+
 /* Sensor Cards */
 .sensor-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
 .sensor-card {

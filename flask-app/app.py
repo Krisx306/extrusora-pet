@@ -14,7 +14,8 @@ machine_state = {
     'temp_actual1': 25,
     'temp_actual2': 25,
     'rpm_actual': 0.0,
-    'calentamiento': False,
+    'calentamiento1': False,
+    'calentamiento2': False,
     'motor': False,
     'wifi': False,
 }
@@ -52,8 +53,10 @@ def receive_sensor_data():
         machine_state['temp_actual2'] = round(float(data['temp2']), 1)
     if 'rpm' in data:
         machine_state['rpm_actual'] = round(float(data['rpm']), 1)
-    if 'calentamiento' in data:
-        machine_state['calentamiento'] = bool(data['calentamiento'])
+    if 'calentamiento1' in data:
+        machine_state['calentamiento1'] = bool(data['calentamiento1'])
+    if 'calentamiento2' in data:
+        machine_state['calentamiento2'] = bool(data['calentamiento2'])
     if 'motor' in data:
         machine_state['motor'] = bool(data['motor'])
     if 'temp_zona1' in data:
@@ -93,9 +96,13 @@ def send_command():
 
     action = data['action']
 
-    if action == 'toggle_calentamiento':
-        machine_state['calentamiento'] = not machine_state['calentamiento']
-        pending_commands.append({'action': 'set_calentamiento', 'value': machine_state['calentamiento']})
+    if action == 'toggle_calentamiento1':
+        machine_state['calentamiento1'] = not machine_state['calentamiento1']
+        pending_commands.append({'action': 'set_calentamiento1', 'value': machine_state['calentamiento1']})
+
+    elif action == 'toggle_calentamiento2':
+        machine_state['calentamiento2'] = not machine_state['calentamiento2']
+        pending_commands.append({'action': 'set_calentamiento2', 'value': machine_state['calentamiento2']})
 
     elif action == 'toggle_motor':
         machine_state['motor'] = not machine_state['motor']
@@ -117,7 +124,8 @@ def send_command():
         pending_commands.append({'action': 'set_velocidad', 'value': machine_state['velocidad_motor']})
 
     elif action == 'emergency_stop':
-        machine_state['calentamiento'] = False
+        machine_state['calentamiento1'] = False
+        machine_state['calentamiento2'] = False
         machine_state['motor'] = False
         pending_commands.append({'action': 'emergency_stop'})
 
@@ -150,9 +158,13 @@ def handle_web_command(data):
     if 'action' in data:
         action = data['action']
 
-        if action == 'toggle_calentamiento':
-            machine_state['calentamiento'] = not machine_state['calentamiento']
-            pending_commands.append({'action': 'set_calentamiento', 'value': machine_state['calentamiento']})
+        if action == 'toggle_calentamiento1':
+            machine_state['calentamiento1'] = not machine_state['calentamiento1']
+            pending_commands.append({'action': 'set_calentamiento1', 'value': machine_state['calentamiento1']})
+
+        elif action == 'toggle_calentamiento2':
+            machine_state['calentamiento2'] = not machine_state['calentamiento2']
+            pending_commands.append({'action': 'set_calentamiento2', 'value': machine_state['calentamiento2']})
 
         elif action == 'toggle_motor':
             machine_state['motor'] = not machine_state['motor']
@@ -171,7 +183,8 @@ def handle_web_command(data):
             pending_commands.append({'action': 'set_velocidad', 'value': machine_state['velocidad_motor']})
 
         elif action == 'emergency_stop':
-            machine_state['calentamiento'] = False
+            machine_state['calentamiento1'] = False
+            machine_state['calentamiento2'] = False
             machine_state['motor'] = False
             pending_commands.append({'action': 'emergency_stop'})
 
