@@ -18,16 +18,24 @@ TOPIC_ESTADO = 'extrusora/estado'
 TOPIC_COMANDOS = 'extrusora/comandos'
 
 machine_state = {
-    'temp_zona1': 180,
-    'temp_zona2': 190,
-    'velocidad_motor': 40,
-    'temp_actual1': 25,
-    'temp_actual2': 25,
-    'rpm_actual': 0.0,
+    'temp_zona1': 30,
+    'temp_zona2': 30,
+    'velocidad_motor': 30,
+    'temp_actual1': 0,
+    'temp_actual2': 0,
+    'rpm_actual': 0,
     'calentamiento1': False,
     'calentamiento2': False,
+    'zona1_activa': False,
+    'zona2_activa': False,
     'motor': False,
-    'wifi': True,
+    'estado_motor': 'APAGADO',
+    'sentido': 0,
+    'frecuencia': 0,
+    'histeresis': 1,
+    'alarma1': False,
+    'alarma2': False,
+    'wifi': False,
 }
 
 sensor_history = {
@@ -55,13 +63,15 @@ def on_message(client, userdata, msg):
             if 'temp2' in data:
                 machine_state['temp_actual2'] = round(float(data['temp2']), 1)
             if 'rpm' in data:
-                machine_state['rpm_actual'] = round(float(data['rpm']), 1)
+                machine_state['rpm_actual'] = int(data['rpm'])
             if 'temp_obj1' in data:
                 machine_state['temp_zona1'] = int(data['temp_obj1'])
             if 'temp_obj2' in data:
                 machine_state['temp_zona2'] = int(data['temp_obj2'])
-            if 'velocidad' in data:
-                machine_state['velocidad_motor'] = int(data['velocidad'])
+            if 'frecuencia' in data:
+                machine_state['frecuencia'] = int(data['frecuencia'])
+            if 'histeresis' in data:
+                machine_state['histeresis'] = int(data['histeresis'])
 
             now = time.time()
             sensor_history['temp'].append(machine_state['temp_actual1'])
@@ -78,6 +88,24 @@ def on_message(client, userdata, msg):
                 machine_state['calentamiento1'] = bool(data['cal1'])
             if 'cal2' in data:
                 machine_state['calentamiento2'] = bool(data['cal2'])
+            if 'zona1' in data:
+                machine_state['zona1_activa'] = bool(data['zona1'])
+            if 'zona2' in data:
+                machine_state['zona2_activa'] = bool(data['zona2'])
+            if 'velocidad' in data:
+                machine_state['velocidad_motor'] = int(data['velocidad'])
+            if 'estado_motor' in data:
+                machine_state['estado_motor'] = str(data['estado_motor'])
+            if 'sentido' in data:
+                machine_state['sentido'] = int(data['sentido'])
+            if 'alarma1' in data:
+                machine_state['alarma1'] = bool(data['alarma1'])
+            if 'alarma2' in data:
+                machine_state['alarma2'] = bool(data['alarma2'])
+            if 'temp_obj1' in data:
+                machine_state['temp_zona1'] = int(data['temp_obj1'])
+            if 'temp_obj2' in data:
+                machine_state['temp_zona2'] = int(data['temp_obj2'])
 
         machine_state['wifi'] = True
         socketio.emit('state_update', machine_state)
@@ -157,7 +185,7 @@ def handle_web_command(data):
         mqtt_publish_command('set_temp2', val)
 
     elif action == 'set_velocidad':
-        val = max(0, min(100, int(data.get('value', 40))))
+        val = max(30, min(300, int(data.get('value', 30))))
         machine_state['velocidad_motor'] = val
         mqtt_publish_command('set_velocidad', val)
 

@@ -141,10 +141,10 @@
         "defaults": {
           "color": { "mode": "thresholds" },
           "mappings": [],
-          "max": 100,
-          "min": 0,
-          "thresholds": { "mode": "absolute", "steps": [{ "color": "green" }, { "color": "yellow", "value": 60 }, { "color": "red", "value": 85 }] },
-          "unit": "percent"
+          "max": 300,
+          "min": 30,
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green" }, { "color": "yellow", "value": 200 }, { "color": "red", "value": 270 }] },
+          "unit": "hertz"
         },
         "overrides": []
       },
@@ -161,11 +161,11 @@
       },
       "targets": [
         {
-          "query": "from(bucket: \"sensores\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"filarpet\")\n  |> filter(fn: (r) => r._field == \"velocidad\")\n  |> last()",
+          "query": "from(bucket: \"sensores\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"filarpet\")\n  |> filter(fn: (r) => r._field == \"frecuencia\")\n  |> last()",
           "refId": "A"
         }
       ],
-      "title": "Velocidad del Motor",
+      "title": "Frecuencia Motor (Hz)",
       "type": "gauge"
     },
     {

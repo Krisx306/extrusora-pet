@@ -1,45 +1,38 @@
-# ============================================================
-# FILARPET - SISTEMA INTELIGENTE DE EXTRUSION PET
-# ESP32-S3 | MicroPython | MQTT
-# LCD 16x2 | Encoder HW-040 | 2 MAX6675
-# Control termico independiente | RPM | Produccion
-# ============================================================
-
-from machine import Pin, I2C
+from machine import Pin, I2C, PWM, disable_irq, enable_irq
 import time
+import json
 import gc
-import ujson
 
 # ============================================================
-# 1. CONFIGURACION DE PINES - NO MODIFICAR
+# FILARPET - ESP32-S3
+# CONTROL TERMICO + MOTOR DM542 + LCD + ENCODER + MQTT
 # ============================================================
 
-PIN_ENC_CLK = 4
-PIN_ENC_DT = 5
-PIN_ENC_SW = 6
+# ============================================================
+# 1. CONFIGURACION GENERAL
+# ============================================================
 
-PIN_DM_PUL = 7
-PIN_LCD_SDA = 8
-PIN_LCD_SCL = 9
+ARCHIVO_CONFIG = "filarpet.cfg"
 
-PIN_MAX_CS1 = 10
-PIN_MAX_CS2 = 11
-PIN_MAX_SCK = 12
-PIN_MAX_SO = 13
+TEMP_MAX_SEGURIDAD = 300
 
-PIN_RPM = 14
-PIN_DM_DIR = 15
-PIN_DM_ENA = 16
+PASO_TEMPERATURA = 5
+PASO_HISTERESIS = 1
+PASO_VELOCIDAD = 10
 
-PIN_RELE_Z1 = 17
-PIN_RELE_Z2 = 18
+FRECUENCIA_MIN = 30
+FRECUENCIA_MAX = 300
+
+FRECUENCIA_ARRANQUE = 30
+PASO_RAMP = 5
+TIEMPO_RAMP = 100
 
 # ============================================================
 # 2. CONFIGURACION WIFI Y MQTT
 # ============================================================
 
-WIFI_SSID = "BRUNO"
-WIFI_PASSWORD = "SIMONLOLA"
+WIFI_SSID = "Juancho"
+WIFI_PASSWORD = "Mile0801"
 
 MQTT_BROKER = "broker.hivemq.com"
 MQTT_PORT = 1883
@@ -52,302 +45,738 @@ TOPIC_COMANDOS = b"extrusora/comandos"
 INTERVALO_MQTT = 3000
 
 # ============================================================
-# 3. PARAMETROS DEL SISTEMA
+# 3. CONFIGURACION ENA DEL DM542
 # ============================================================
+
+ENA_HABILITAR = 0
+ENA_DESHABILITAR = 1
+
+# ============================================================
+# 4. PINES MAX6675
+# ============================================================
+
+SCK = Pin(12, Pin.OUT, value=0)
+SO = Pin(13, Pin.IN)
+
+CS1 = Pin(10, Pin.OUT, value=1)
+CS2 = Pin(11, Pin.OUT, value=1)
+
+# ============================================================
+# 5. LCD I2C
+# ============================================================
+
+i2c = I2C(0, scl=Pin(9), sda=Pin(8), freq=100000)
 
 LCD_ADDR = 0x27
-
-CONSIGNA_Z1 = 180.0
-CONSIGNA_Z2 = 180.0
-HISTERESIS = 2.0
-
-LIMITE_SEGURIDAD_C = 280.0
-
-SEGURIDAD_HARDWARE_VERIFICADA = False
-
-PULSOS_SENSOR_REV = None
-PULSOS_POR_METRO = None
-
-RELE_ACTIVO = 1
-RELE_APAGADO = 0
-
-# ============================================================
-# 4. INICIALIZACION DE SALIDAS
-# ============================================================
-
-rele1 = Pin(PIN_RELE_Z1, Pin.OUT, value=0)
-rele2 = Pin(PIN_RELE_Z2, Pin.OUT, value=0)
-
-dm_pul = Pin(PIN_DM_PUL, Pin.OUT, value=0)
-dm_dir = Pin(PIN_DM_DIR, Pin.OUT, value=0)
-dm_ena = Pin(PIN_DM_ENA, Pin.OUT, value=1)
-
-# ============================================================
-# 5. ENCODER
-# ============================================================
-
-enc_clk = Pin(PIN_ENC_CLK, Pin.IN, Pin.PULL_UP)
-enc_dt = Pin(PIN_ENC_DT, Pin.IN, Pin.PULL_UP)
-enc_sw = Pin(PIN_ENC_SW, Pin.IN, Pin.PULL_UP)
-
-estado_encoder = (enc_clk.value() << 1) | enc_dt.value()
-acumulador_encoder = 0
-movimiento_encoder = 0
-
-TRANSICIONES = {
-    (0, 1): 1, (1, 3): 1, (3, 2): 1, (2, 0): 1,
-    (0, 2): -1, (2, 3): -1, (3, 1): -1, (1, 0): -1
-}
-
-def leer_encoder():
-    global estado_encoder, acumulador_encoder, movimiento_encoder
-    actual = (enc_clk.value() << 1) | enc_dt.value()
-    if actual != estado_encoder:
-        cambio = TRANSICIONES.get((estado_encoder, actual), 0)
-        acumulador_encoder += cambio
-        estado_encoder = actual
-        if acumulador_encoder >= 4:
-            movimiento_encoder += 1
-            acumulador_encoder = 0
-        elif acumulador_encoder <= -4:
-            movimiento_encoder -= 1
-            acumulador_encoder = 0
-
-# ============================================================
-# 6. BOTON DEL ENCODER - SIN BLOQUEAR
-# ============================================================
-
-boton_anterior = 1
-boton_inicio = 0
-boton_evento = None
-boton_procesado = False
-
-def leer_boton():
-    global boton_anterior, boton_inicio, boton_evento, boton_procesado
-    actual = enc_sw.value()
-    ahora = time.ticks_ms()
-    if actual == 0 and boton_anterior == 1:
-        boton_inicio = ahora
-        boton_procesado = False
-    if actual == 0 and not boton_procesado:
-        if time.ticks_diff(ahora, boton_inicio) >= 800:
-            boton_evento = "LARGO"
-            boton_procesado = True
-    if actual == 1 and boton_anterior == 0:
-        duracion = time.ticks_diff(ahora, boton_inicio)
-        if not boton_procesado and duracion >= 40:
-            boton_evento = "CORTO"
-    boton_anterior = actual
-
-# ============================================================
-# 7. LCD 16x2 - PCF8574
-# ============================================================
-
-i2c = I2C(0, scl=Pin(PIN_LCD_SCL), sda=Pin(PIN_LCD_SDA), freq=100000)
 
 LCD_RS = 0x01
 LCD_EN = 0x04
 LCD_BL = 0x08
 
-def lcd_escribir(dato):
-    i2c.writeto(LCD_ADDR, bytes([dato | LCD_BL]))
+# ============================================================
+# 6. ENCODER HW-040
+# ============================================================
 
-def lcd_pulso(dato):
-    lcd_escribir(dato | LCD_EN)
+enc_clk = Pin(4, Pin.IN, Pin.PULL_UP)
+enc_dt = Pin(5, Pin.IN, Pin.PULL_UP)
+enc_sw = Pin(6, Pin.IN, Pin.PULL_UP)
+
+# ============================================================
+# 7. MOTOR DM542
+# ============================================================
+
+pul_pin = Pin(7, Pin.OUT, value=0)
+dire = Pin(15, Pin.OUT, value=0)
+ena = Pin(16, Pin.OUT, value=ENA_DESHABILITAR)
+
+motor_pwm = None
+
+motor_encendido = False
+motor_sentido = 0
+
+frecuencia_objetivo = 30
+frecuencia_actual = 0
+
+estado_motor = "APAGADO"
+tiempo_motor = time.ticks_ms()
+
+# ============================================================
+# 8. SENSOR RPM HC-020K - GPIO14
+# ============================================================
+
+rpm_sensor = Pin(14, Pin.IN, Pin.PULL_UP)
+
+PULSOS_POR_REVOLUCION = 20
+
+pulsos_rpm = 0
+rpm_actual = 0
+
+
+def contar_pulso_rpm(pin):
+    global pulsos_rpm
+    pulsos_rpm += 1
+
+
+rpm_sensor.irq(trigger=Pin.IRQ_FALLING, handler=contar_pulso_rpm)
+
+
+def actualizar_rpm():
+    global pulsos_rpm, rpm_actual
+
+    estado_irq = disable_irq()
+    cantidad = pulsos_rpm
+    pulsos_rpm = 0
+    enable_irq(estado_irq)
+
+    rpm_actual = (cantidad * 60) // PULSOS_POR_REVOLUCION
+    return rpm_actual
+
+
+# ============================================================
+# 9. RELES
+# ============================================================
+
+rele1 = Pin(17, Pin.OUT, value=0)
+rele2 = Pin(18, Pin.OUT, value=0)
+
+zona1_activa = False
+zona2_activa = False
+
+salida1 = False
+salida2 = False
+
+rele1.value(0)
+rele2.value(0)
+
+# ============================================================
+# 10. VARIABLES TERMICAS
+# ============================================================
+
+temp_obj1 = 30
+temp_obj2 = 30
+
+histeresis = 1
+
+temp1 = None
+temp2 = None
+
+alarma1 = False
+alarma2 = False
+
+# ============================================================
+# 11. LCD
+# ============================================================
+
+
+def lcd_exp(data):
+    i2c.writeto(LCD_ADDR, bytes([data]))
+
+
+def lcd_pulse(data):
+    lcd_exp(data | LCD_EN | LCD_BL)
     time.sleep_us(1)
-    lcd_escribir(dato & ~LCD_EN)
+    lcd_exp((data & ~LCD_EN) | LCD_BL)
     time.sleep_us(50)
 
-def lcd_nibble(valor, rs=0):
-    dato = (valor & 0xF0) | rs | LCD_BL
-    lcd_pulso(dato)
 
-def lcd_comando(cmd):
-    lcd_nibble(cmd & 0xF0)
-    lcd_nibble((cmd << 4) & 0xF0)
-    if cmd == 0x01 or cmd == 0x02:
-        time.sleep_ms(2)
+def lcd_send(value, mode):
+    high = value & 0xF0
+    low = (value << 4) & 0xF0
+    lcd_pulse(high | mode)
+    lcd_pulse(low | mode)
 
-def lcd_dato(dato):
-    lcd_nibble(dato & 0xF0, LCD_RS)
-    lcd_nibble((dato << 4) & 0xF0, LCD_RS)
 
-def lcd_iniciar():
+def lcd_cmd(cmd):
+    lcd_send(cmd, 0)
+
+
+def lcd_data(data):
+    lcd_send(data, LCD_RS)
+
+
+def lcd_init():
     time.sleep_ms(50)
-    lcd_nibble(0x30)
+    lcd_pulse(0x30)
     time.sleep_ms(5)
-    lcd_nibble(0x30)
+    lcd_pulse(0x30)
     time.sleep_us(150)
-    lcd_nibble(0x30)
-    lcd_nibble(0x20)
-    lcd_comando(0x28)
-    lcd_comando(0x0C)
-    lcd_comando(0x06)
-    lcd_comando(0x01)
+    lcd_pulse(0x30)
+    lcd_pulse(0x20)
+    lcd_cmd(0x28)
+    lcd_cmd(0x0C)
+    lcd_cmd(0x06)
+    lcd_cmd(0x01)
+    time.sleep_ms(3)
 
-def completar_linea(texto):
+
+def lcd_linea(fila, texto):
     texto = str(texto)[:16]
     while len(texto) < 16:
         texto += " "
-    return texto
+    lcd_cmd(0x80 if fila == 0 else 0xC0)
+    for caracter in texto:
+        lcd_data(ord(caracter))
 
-def lcd_mostrar(linea1, linea2=""):
-    linea1 = completar_linea(linea1)
-    linea2 = completar_linea(linea2)
-    lcd_comando(0x80)
-    for c in linea1:
-        lcd_dato(ord(c))
-    lcd_comando(0xC0)
-    for c in linea2:
-        lcd_dato(ord(c))
+
+def lcd_mostrar(linea1, linea2):
+    lcd_linea(0, linea1)
+    lcd_linea(1, linea2)
+
 
 # ============================================================
-# 8. MAX6675 - DOS TERMOCUPLAS
+# 12. CONFIGURACION GUARDADA
 # ============================================================
 
-max_sck = Pin(PIN_MAX_SCK, Pin.OUT, value=0)
-max_so = Pin(PIN_MAX_SO, Pin.IN)
-max_cs1 = Pin(PIN_MAX_CS1, Pin.OUT, value=1)
-max_cs2 = Pin(PIN_MAX_CS2, Pin.OUT, value=1)
+
+def cargar_config():
+    global temp_obj1, temp_obj2
+    global histeresis, frecuencia_objetivo
+
+    try:
+        with open(ARCHIVO_CONFIG, "r") as archivo:
+            datos = json.load(archivo)
+
+        temp_obj1 = int(datos.get("temp_obj1", 30))
+        temp_obj2 = int(datos.get("temp_obj2", 30))
+        histeresis = int(datos.get("histeresis", 1))
+        frecuencia_objetivo = int(datos.get("frecuencia_objetivo", 30))
+
+        temp_obj1 = max(0, min(300, temp_obj1))
+        temp_obj2 = max(0, min(300, temp_obj2))
+        histeresis = max(1, min(10, histeresis))
+        frecuencia_objetivo = max(FRECUENCIA_MIN, min(FRECUENCIA_MAX, frecuencia_objetivo))
+
+        print("Configuracion cargada")
+
+    except Exception as e:
+        print("Usando configuracion inicial:", e)
+
+
+def guardar_config():
+    datos = {
+        "temp_obj1": temp_obj1,
+        "temp_obj2": temp_obj2,
+        "histeresis": histeresis,
+        "frecuencia_objetivo": frecuencia_objetivo
+    }
+
+    try:
+        with open(ARCHIVO_CONFIG, "w") as archivo:
+            json.dump(datos, archivo)
+        print("Configuracion guardada")
+    except Exception as e:
+        print("Error guardando configuracion:", e)
+
+
+# ============================================================
+# 13. LECTURA MAX6675
+# ============================================================
+
 
 def leer_max6675(cs):
-    max_sck.value(0)
+    CS1.value(1)
+    CS2.value(1)
     cs.value(0)
-    time.sleep_us(2)
+    time.sleep_us(5)
+
     dato = 0
     for i in range(16):
-        max_sck.value(1)
+        SCK.value(1)
         time.sleep_us(2)
-        dato = (dato << 1) | max_so.value()
-        max_sck.value(0)
+        dato = (dato << 1) | SO.value()
+        SCK.value(0)
         time.sleep_us(2)
+
     cs.value(1)
+
     if dato & 0x04:
         return None
-    return ((dato >> 3) & 0x0FFF) * 0.25
 
-temperatura_z1 = None
-temperatura_z2 = None
+    temperatura = (dato >> 3) & 0x0FFF
+    return temperatura * 0.25
 
-def actualizar_temperaturas():
-    global temperatura_z1, temperatura_z2
-    try:
-        temperatura_z1 = leer_max6675(max_cs1)
-    except:
-        temperatura_z1 = None
-    try:
-        temperatura_z2 = leer_max6675(max_cs2)
-    except:
-        temperatura_z2 = None
+
+def leer_temperaturas():
+    global temp1, temp2
+    temp1 = leer_max6675(CS1)
+    time.sleep_ms(2)
+    temp2 = leer_max6675(CS2)
+
 
 # ============================================================
-# 9. CONTROL TERMICO
+# 14. CONTROL TERMICO
 # ============================================================
 
-zona1_habilitada = False
-zona2_habilitada = False
-calefaccion_z1 = False
-calefaccion_z2 = False
-alarma_z1 = ""
-alarma_z2 = ""
 
-def apagar_zona1():
-    global calefaccion_z1
-    rele1.value(RELE_APAGADO)
-    calefaccion_z1 = False
+def aplicar_salidas():
+    global salida1, salida2
 
-def apagar_zona2():
-    global calefaccion_z2
-    rele2.value(RELE_APAGADO)
-    calefaccion_z2 = False
+    if not zona1_activa:
+        salida1 = False
+    if not zona2_activa:
+        salida2 = False
 
-def controlar_zona(numero, temperatura, consigna, habilitada):
-    global calefaccion_z1, calefaccion_z2, alarma_z1, alarma_z2
-    if numero == 1:
-        rele = rele1
-        estado = calefaccion_z1
+    rele1.value(1 if salida1 else 0)
+    rele2.value(1 if salida2 else 0)
+
+
+def actualizar_control():
+    global salida1, salida2
+    global zona1_activa, zona2_activa
+    global alarma1, alarma2
+
+    if not zona1_activa:
+        salida1 = False
+        alarma1 = False
+    elif temp1 is None or temp1 >= TEMP_MAX_SEGURIDAD:
+        salida1 = False
+        zona1_activa = False
+        alarma1 = True
     else:
-        rele = rele2
-        estado = calefaccion_z2
-    alarma = ""
-    if not SEGURIDAD_HARDWARE_VERIFICADA:
-        alarma = "SEGURIDAD HW"
-        estado = False
-    elif not habilitada:
-        estado = False
-    elif temperatura is None:
-        alarma = "TERMOCUPLA"
-        estado = False
-    elif temperatura >= LIMITE_SEGURIDAD_C:
-        alarma = "SOBRETEMP"
-        estado = False
-    else:
-        if temperatura <= consigna - HISTERESIS:
-            estado = True
-        elif temperatura >= consigna:
-            estado = False
-    rele.value(RELE_ACTIVO if estado else RELE_APAGADO)
-    if numero == 1:
-        calefaccion_z1 = estado
-        alarma_z1 = alarma
-    else:
-        calefaccion_z2 = estado
-        alarma_z2 = alarma
+        if salida1:
+            if temp1 >= temp_obj1:
+                salida1 = False
+        else:
+            if temp1 <= temp_obj1 - histeresis:
+                salida1 = True
 
-def actualizar_control_termico():
-    controlar_zona(1, temperatura_z1, CONSIGNA_Z1, zona1_habilitada)
-    controlar_zona(2, temperatura_z2, CONSIGNA_Z2, zona2_habilitada)
+    if not zona2_activa:
+        salida2 = False
+        alarma2 = False
+    elif temp2 is None or temp2 >= TEMP_MAX_SEGURIDAD:
+        salida2 = False
+        zona2_activa = False
+        alarma2 = True
+    else:
+        if salida2:
+            if temp2 >= temp_obj2:
+                salida2 = False
+        else:
+            if temp2 <= temp_obj2 - histeresis:
+                salida2 = True
+
+    aplicar_salidas()
+
 
 # ============================================================
-# 10. SENSOR RPM
+# 15. CONTROL DE ENA
 # ============================================================
 
-rpm_sensor = Pin(PIN_RPM, Pin.IN, Pin.PULL_UP)
-pulsos_rpm = 0
-ultimo_pulso_rpm = 0
 
-def contar_pulso(pin):
-    global pulsos_rpm, ultimo_pulso_rpm
-    ahora = time.ticks_us()
-    if time.ticks_diff(ahora, ultimo_pulso_rpm) > 1000:
-        pulsos_rpm += 1
-        ultimo_pulso_rpm = ahora
+def habilitar_driver():
+    ena.value(ENA_HABILITAR)
+    time.sleep_ms(20)
+    print("DM542 HABILITADO")
 
-rpm_sensor.irq(trigger=Pin.IRQ_FALLING, handler=contar_pulso)
 
-rpm_anterior = 0
-tiempo_rpm_anterior = time.ticks_ms()
-rpm_actual = None
+def deshabilitar_driver():
+    ena.value(ENA_DESHABILITAR)
+    time.sleep_ms(20)
+    print("DM542 DESHABILITADO")
 
-def actualizar_rpm():
-    global rpm_anterior, tiempo_rpm_anterior, rpm_actual
-    if PULSOS_SENSOR_REV is None:
-        rpm_actual = None
-        return
+
+# ============================================================
+# 16. CONTROL PWM DEL MOTOR
+# ============================================================
+
+
+def iniciar_pwm(frecuencia):
+    global motor_pwm
+
+    frecuencia = int(frecuencia)
+    if frecuencia < FRECUENCIA_MIN:
+        frecuencia = FRECUENCIA_MIN
+    if frecuencia > FRECUENCIA_MAX:
+        frecuencia = FRECUENCIA_MAX
+
+    if motor_pwm is None:
+        motor_pwm = PWM(pul_pin, freq=frecuencia, duty_u16=32768)
+    else:
+        motor_pwm.freq(frecuencia)
+        motor_pwm.duty_u16(32768)
+
+
+def detener_pwm():
+    global motor_pwm
+
+    if motor_pwm is not None:
+        motor_pwm.duty_u16(0)
+        motor_pwm.deinit()
+        motor_pwm = None
+
+    pul_pin.value(0)
+
+
+# ============================================================
+# 17. SOLICITUD DE ENCENDIDO
+# ============================================================
+
+
+def solicitar_encendido():
+    global motor_encendido, estado_motor
+    global tiempo_motor, frecuencia_actual
+
+    if estado_motor == "APAGADO":
+        motor_encendido = True
+        frecuencia_actual = FRECUENCIA_ARRANQUE
+        dire.value(motor_sentido)
+        time.sleep_ms(20)
+        habilitar_driver()
+        iniciar_pwm(frecuencia_actual)
+        estado_motor = "ARRANCANDO"
+        tiempo_motor = time.ticks_ms()
+        print("Motor arrancando a 30 Hz")
+
+
+# ============================================================
+# 18. SOLICITUD DE APAGADO
+# ============================================================
+
+
+def solicitar_apagado():
+    global motor_encendido, estado_motor, tiempo_motor
+
+    if estado_motor != "APAGADO":
+        motor_encendido = False
+        estado_motor = "DESACELERANDO"
+        tiempo_motor = time.ticks_ms()
+        print("Parada solicitada")
+
+
+# ============================================================
+# 19. CAMBIO DE SENTIDO
+# ============================================================
+
+
+def solicitar_cambio_sentido():
+    global motor_sentido, estado_motor, tiempo_motor
+
+    nuevo_sentido = 1 - motor_sentido
+
+    if motor_encendido:
+        motor_sentido = nuevo_sentido
+        estado_motor = "DESACELERANDO"
+        tiempo_motor = time.ticks_ms()
+        print("Cambio de sentido solicitado")
+    else:
+        motor_sentido = nuevo_sentido
+        detener_pwm()
+        deshabilitar_driver()
+        dire.value(motor_sentido)
+        time.sleep_ms(20)
+        estado_motor = "APAGADO"
+        print("Sentido cambiado con motor detenido")
+
+
+# ============================================================
+# 20. ACTUALIZACION DEL MOTOR
+# ============================================================
+
+
+def actualizar_motor():
+    global frecuencia_actual, estado_motor, tiempo_motor
+
     ahora = time.ticks_ms()
-    dt = time.ticks_diff(ahora, tiempo_rpm_anterior)
-    if dt >= 1000:
-        nuevos = pulsos_rpm - rpm_anterior
-        rpm_actual = (nuevos * 60000) / (PULSOS_SENSOR_REV * dt)
-        rpm_anterior = pulsos_rpm
-        tiempo_rpm_anterior = ahora
+
+    if time.ticks_diff(ahora, tiempo_motor) < TIEMPO_RAMP:
+        return
+
+    tiempo_motor = ahora
+
+    if estado_motor == "ARRANCANDO":
+        if frecuencia_actual < frecuencia_objetivo:
+            frecuencia_actual += PASO_RAMP
+            if frecuencia_actual > frecuencia_objetivo:
+                frecuencia_actual = frecuencia_objetivo
+            iniciar_pwm(frecuencia_actual)
+        else:
+            estado_motor = "FUNCIONANDO"
+            print("Motor a velocidad objetivo")
+
+    elif estado_motor == "FUNCIONANDO":
+        if not motor_encendido:
+            estado_motor = "DESACELERANDO"
+        elif frecuencia_actual < frecuencia_objetivo:
+            frecuencia_actual += PASO_RAMP
+            if frecuencia_actual > frecuencia_objetivo:
+                frecuencia_actual = frecuencia_objetivo
+            iniciar_pwm(frecuencia_actual)
+        elif frecuencia_actual > frecuencia_objetivo:
+            frecuencia_actual -= PASO_RAMP
+            if frecuencia_actual < frecuencia_objetivo:
+                frecuencia_actual = frecuencia_objetivo
+            iniciar_pwm(frecuencia_actual)
+
+    elif estado_motor == "DESACELERANDO":
+        if frecuencia_actual > FRECUENCIA_MIN:
+            frecuencia_actual -= PASO_RAMP
+            if frecuencia_actual < FRECUENCIA_MIN:
+                frecuencia_actual = FRECUENCIA_MIN
+            iniciar_pwm(frecuencia_actual)
+        else:
+            detener_pwm()
+            frecuencia_actual = 0
+            deshabilitar_driver()
+
+            if motor_encendido:
+                dire.value(motor_sentido)
+                time.sleep_ms(20)
+                habilitar_driver()
+                frecuencia_actual = FRECUENCIA_ARRANQUE
+                iniciar_pwm(frecuencia_actual)
+                estado_motor = "ARRANCANDO"
+                print("Motor reiniciado en nuevo sentido")
+            else:
+                estado_motor = "APAGADO"
+                print("Motor detenido y eje liberado")
+
 
 # ============================================================
-# 11. PRODUCCION
+# 21. ENCODER
 # ============================================================
 
-def obtener_produccion():
-    if PULSOS_POR_METRO is None:
-        return None
-    return pulsos_rpm / PULSOS_POR_METRO
+estado_encoder = (enc_clk.value() << 1) | enc_dt.value()
+
+pasos_encoder = 0
+
+tabla_encoder = {
+    (0, 1): -1, (1, 3): -1, (3, 2): -1, (2, 0): -1,
+    (1, 0): 1, (3, 1): 1, (2, 3): 1, (0, 2): 1
+}
+
+
+def leer_encoder():
+    global estado_encoder, pasos_encoder
+
+    nuevo = (enc_clk.value() << 1) | enc_dt.value()
+
+    if nuevo != estado_encoder:
+        pasos_encoder += tabla_encoder.get((estado_encoder, nuevo), 0)
+        estado_encoder = nuevo
+
+        if pasos_encoder >= 4:
+            pasos_encoder = 0
+            return 1
+        if pasos_encoder <= -4:
+            pasos_encoder = 0
+            return -1
+
+    return 0
+
 
 # ============================================================
-# 12. WIFI Y MQTT
+# 22. MENU
+# ============================================================
+
+opciones = [
+    "Temperaturas",
+    "Ajustar Z1",
+    "Ajustar Z2",
+    "Activar Z1",
+    "Activar Z2",
+    "Histeresis",
+    "Motor ON/OFF",
+    "Velocidad motor",
+    "Sentido motor",
+    "Estado sistema"
+]
+
+menu_pos = 0
+pantalla = "MENU"
+valor_edicion = 0
+
+
+def mostrar_menu():
+    linea1 = ">" + opciones[menu_pos]
+    linea2 = opciones[(menu_pos + 1) % len(opciones)]
+    lcd_mostrar(linea1, linea2)
+
+
+# ============================================================
+# 23. PANTALLAS
+# ============================================================
+
+
+def mostrar_temperaturas():
+    t1 = "--" if temp1 is None else str(round(temp1, 1))
+    t2 = "--" if temp2 is None else str(round(temp2, 1))
+    lcd_mostrar(
+        "Z1:" + t1 + " Z2:" + t2,
+        "OBJ:%d/%d C" % (temp_obj1, temp_obj2)
+    )
+
+
+def mostrar_estado():
+    estado_z1 = "ON" if zona1_activa else "OFF"
+    estado_z2 = "ON" if zona2_activa else "OFF"
+    motor_txt = "ON" if motor_encendido else "OFF"
+    w = " W" if mqtt_ok else ""
+    lcd_mostrar(
+        "Z1:" + estado_z1 + " Z2:" + estado_z2 + w,
+        "M:" + motor_txt + " RPM:" + str(rpm_actual)
+    )
+
+
+def mostrar_motor():
+    sentido_txt = "DER" if motor_sentido == 0 else "IZQ"
+    lcd_mostrar(
+        "Motor:" + estado_motor,
+        str(frecuencia_objetivo) + "Hz " + sentido_txt
+    )
+
+
+# ============================================================
+# 24. ENTRAR EN OPCIONES
+# ============================================================
+
+
+def entrar_opcion():
+    global pantalla, valor_edicion
+    global zona1_activa, zona2_activa
+    global salida1, salida2
+
+    opcion = opciones[menu_pos]
+
+    if opcion == "Temperaturas":
+        pantalla = "TEMP"
+    elif opcion == "Ajustar Z1":
+        valor_edicion = temp_obj1
+        pantalla = "EDIT_Z1"
+    elif opcion == "Ajustar Z2":
+        valor_edicion = temp_obj2
+        pantalla = "EDIT_Z2"
+    elif opcion == "Histeresis":
+        valor_edicion = histeresis
+        pantalla = "EDIT_H"
+    elif opcion == "Activar Z1":
+        zona1_activa = not zona1_activa
+        if not zona1_activa:
+            salida1 = False
+        aplicar_salidas()
+        publicar_estado()
+        print("Zona 1:", zona1_activa)
+    elif opcion == "Activar Z2":
+        zona2_activa = not zona2_activa
+        if not zona2_activa:
+            salida2 = False
+        aplicar_salidas()
+        publicar_estado()
+        print("Zona 2:", zona2_activa)
+    elif opcion == "Motor ON/OFF":
+        if motor_encendido:
+            solicitar_apagado()
+        else:
+            solicitar_encendido()
+        publicar_estado()
+    elif opcion == "Velocidad motor":
+        valor_edicion = frecuencia_objetivo
+        pantalla = "EDIT_VEL"
+    elif opcion == "Sentido motor":
+        solicitar_cambio_sentido()
+        publicar_estado()
+    elif opcion == "Estado sistema":
+        pantalla = "ESTADO"
+
+
+# ============================================================
+# 25. EDICION DE PARAMETROS
+# ============================================================
+
+
+def modificar_edicion(cambio):
+    global valor_edicion
+
+    if pantalla == "EDIT_Z1" or pantalla == "EDIT_Z2":
+        valor_edicion += cambio * PASO_TEMPERATURA
+        valor_edicion = max(0, min(300, valor_edicion))
+    elif pantalla == "EDIT_H":
+        valor_edicion += cambio * PASO_HISTERESIS
+        valor_edicion = max(1, min(10, valor_edicion))
+    elif pantalla == "EDIT_VEL":
+        valor_edicion += cambio * PASO_VELOCIDAD
+        valor_edicion = max(FRECUENCIA_MIN, min(FRECUENCIA_MAX, valor_edicion))
+
+
+def confirmar_edicion():
+    global temp_obj1, temp_obj2
+    global histeresis, frecuencia_objetivo
+    global pantalla
+
+    if pantalla == "EDIT_Z1":
+        temp_obj1 = valor_edicion
+    elif pantalla == "EDIT_Z2":
+        temp_obj2 = valor_edicion
+    elif pantalla == "EDIT_H":
+        histeresis = valor_edicion
+    elif pantalla == "EDIT_VEL":
+        frecuencia_objetivo = valor_edicion
+
+    guardar_config()
+    publicar_estado()
+    pantalla = "MENU"
+
+
+def mostrar_edicion():
+    if pantalla == "EDIT_Z1":
+        lcd_mostrar("Temperatura Z1", str(valor_edicion) + " C")
+    elif pantalla == "EDIT_Z2":
+        lcd_mostrar("Temperatura Z2", str(valor_edicion) + " C")
+    elif pantalla == "EDIT_H":
+        lcd_mostrar("Histeresis", str(valor_edicion) + " C")
+    elif pantalla == "EDIT_VEL":
+        lcd_mostrar("Velocidad motor", str(valor_edicion) + " Hz")
+
+
+# ============================================================
+# 26. BOTON DEL ENCODER
+# ============================================================
+
+ultimo_estado_boton = 1
+inicio_boton = 0
+boton_pulsado = False
+evento_corto = False
+evento_largo = False
+largo_generado = False
+
+
+def leer_boton():
+    global ultimo_estado_boton, inicio_boton
+    global boton_pulsado, evento_corto
+    global evento_largo, largo_generado
+
+    ahora = time.ticks_ms()
+    lectura = enc_sw.value()
+
+    evento_corto = False
+    evento_largo = False
+
+    if lectura != ultimo_estado_boton:
+        time.sleep_ms(20)
+        if enc_sw.value() == lectura:
+            ultimo_estado_boton = lectura
+            if lectura == 0:
+                boton_pulsado = True
+                inicio_boton = ahora
+                largo_generado = False
+            else:
+                if boton_pulsado and not largo_generado:
+                    evento_corto = True
+                boton_pulsado = False
+
+    if boton_pulsado and not largo_generado:
+        if time.ticks_diff(ahora, inicio_boton) >= 1000:
+            evento_largo = True
+            largo_generado = True
+
+
+# ============================================================
+# 27. WIFI Y MQTT
 # ============================================================
 
 wifi_ok = False
 mqtt_ok = False
 mqtt_client = None
+
 
 def conectar_wifi():
     global wifi_ok
@@ -356,44 +785,79 @@ def conectar_wifi():
         wlan = network.WLAN(network.STA_IF)
         wlan.active(True)
         if not wlan.isconnected():
+            print("Conectando a WiFi:", WIFI_SSID)
             wlan.connect(WIFI_SSID, WIFI_PASSWORD)
             for _ in range(40):
                 if wlan.isconnected():
                     break
                 time.sleep_ms(250)
         wifi_ok = wlan.isconnected()
+        if wifi_ok:
+            print("WiFi OK:", wlan.ifconfig()[0])
+        else:
+            print("WiFi FALLO")
         gc.collect()
-    except:
+    except Exception as e:
+        print("WiFi error:", e)
         wifi_ok = False
 
+
 def on_mqtt_message(topic, msg):
-    global zona1_habilitada, zona2_habilitada
-    global CONSIGNA_Z1, CONSIGNA_Z2, HISTERESIS
+    global zona1_activa, zona2_activa
+    global salida1, salida2
+    global temp_obj1, temp_obj2, histeresis
+    global frecuencia_objetivo
+
     try:
-        data = ujson.loads(msg)
+        data = json.loads(msg)
         accion = data.get("action")
 
         if accion == "set_cal1":
-            zona1_habilitada = bool(data.get("value"))
+            zona1_activa = bool(data.get("value"))
+            if not zona1_activa:
+                salida1 = False
+            aplicar_salidas()
+
         elif accion == "set_cal2":
-            zona2_habilitada = bool(data.get("value"))
+            zona2_activa = bool(data.get("value"))
+            if not zona2_activa:
+                salida2 = False
+            aplicar_salidas()
+
         elif accion == "set_temp1":
-            CONSIGNA_Z1 = max(0, min(LIMITE_SEGURIDAD_C - 1, float(data.get("value", 180))))
+            temp_obj1 = max(0, min(TEMP_MAX_SEGURIDAD, int(data.get("value", 30))))
+            guardar_config()
+
         elif accion == "set_temp2":
-            CONSIGNA_Z2 = max(0, min(LIMITE_SEGURIDAD_C - 1, float(data.get("value", 180))))
+            temp_obj2 = max(0, min(TEMP_MAX_SEGURIDAD, int(data.get("value", 30))))
+            guardar_config()
+
         elif accion == "set_velocidad":
-            pass
+            frecuencia_objetivo = max(FRECUENCIA_MIN, min(FRECUENCIA_MAX, int(data.get("value", 30))))
+            guardar_config()
+
         elif accion == "set_motor":
-            pass
+            if bool(data.get("value")):
+                solicitar_encendido()
+            else:
+                solicitar_apagado()
+
+        elif accion == "set_sentido":
+            solicitar_cambio_sentido()
+
         elif accion == "emergency_stop":
-            zona1_habilitada = False
-            zona2_habilitada = False
-            apagar_zona1()
-            apagar_zona2()
+            zona1_activa = False
+            zona2_activa = False
+            salida1 = False
+            salida2 = False
+            aplicar_salidas()
+            solicitar_apagado()
 
         publicar_estado()
-    except:
-        pass
+
+    except Exception as e:
+        print("MQTT cmd error:", e)
+
 
 def conectar_mqtt():
     global mqtt_client, mqtt_ok
@@ -404,252 +868,93 @@ def conectar_mqtt():
         mqtt_client.connect()
         mqtt_client.subscribe(TOPIC_COMANDOS)
         mqtt_ok = True
-    except:
+        print("MQTT conectado a", MQTT_BROKER)
+    except Exception as e:
+        print("MQTT error:", e)
         mqtt_ok = False
+
 
 def publicar_sensores():
     if not mqtt_ok or not mqtt_client:
         return
     try:
-        t1 = temperatura_z1 if temperatura_z1 is not None else 0
-        t2 = temperatura_z2 if temperatura_z2 is not None else 0
-        r = rpm_actual if rpm_actual is not None else 0
-        payload = ujson.dumps({
+        t1 = temp1 if temp1 is not None else 0
+        t2 = temp2 if temp2 is not None else 0
+        payload = json.dumps({
             "temp1": round(t1, 1),
             "temp2": round(t2, 1),
-            "rpm": round(r, 1),
-            "temp_obj1": CONSIGNA_Z1,
-            "temp_obj2": CONSIGNA_Z2,
-            "velocidad": 0,
+            "rpm": rpm_actual,
+            "temp_obj1": temp_obj1,
+            "temp_obj2": temp_obj2,
+            "frecuencia": frecuencia_actual,
+            "histeresis": histeresis,
         })
         mqtt_client.publish(TOPIC_SENSORES, payload)
     except:
         pass
 
+
 def publicar_estado():
     if not mqtt_ok or not mqtt_client:
         return
     try:
-        payload = ujson.dumps({
-            "motor": False,
-            "cal1": calefaccion_z1,
-            "cal2": calefaccion_z2,
-            "velocidad": 0,
-            "temp_obj1": CONSIGNA_Z1,
-            "temp_obj2": CONSIGNA_Z2,
+        payload = json.dumps({
+            "motor": motor_encendido,
+            "cal1": salida1,
+            "cal2": salida2,
+            "zona1": zona1_activa,
+            "zona2": zona2_activa,
+            "velocidad": frecuencia_objetivo,
+            "estado_motor": estado_motor,
+            "sentido": motor_sentido,
+            "alarma1": alarma1,
+            "alarma2": alarma2,
+            "temp_obj1": temp_obj1,
+            "temp_obj2": temp_obj2,
         })
         mqtt_client.publish(TOPIC_ESTADO, payload)
     except:
         pass
 
-# ============================================================
-# 13. MENU PRINCIPAL
-# ============================================================
 
-MENU = [
-    "Temperaturas",
-    "Control termico",
-    "Motor paso a paso",
-    "Velocidad / RPM",
-    "Produccion",
-    "Configuracion",
-    "Alarmas",
-    "Estado sistema"
-]
+def reconectar_mqtt():
+    global mqtt_ok
+    try:
+        mqtt_client.connect()
+        mqtt_client.subscribe(TOPIC_COMANDOS)
+        mqtt_ok = True
+        print("MQTT reconectado")
+    except:
+        mqtt_ok = False
 
-menu_index = 0
-pantalla = "MENU"
-
-motor_velocidad = 5.0
-motor_aceleracion = 2.0
-motor_sentido = "HORARIO"
-
-parametro_index = 0
-editando = False
-
-parametros = [
-    "CONSIGNA Z1",
-    "CONSIGNA Z2",
-    "HISTERESIS"
-]
 
 # ============================================================
-# 14. VISUALIZACION
+# 28. INICIALIZACION SEGURA
 # ============================================================
 
-def mostrar_menu():
-    lcd_mostrar("FILARPET MENU", ">" + MENU[menu_index])
+detener_pwm()
+deshabilitar_driver()
 
-def mostrar_temperaturas():
-    t1 = "--.-" if temperatura_z1 is None else "{:.1f}".format(temperatura_z1)
-    t2 = "--.-" if temperatura_z2 is None else "{:.1f}".format(temperatura_z2)
-    lcd_mostrar("Z1:" + t1 + " Z2:" + t2, "LARGO = volver")
+motor_encendido = False
+frecuencia_actual = 0
+estado_motor = "APAGADO"
+dire.value(motor_sentido)
 
-def mostrar_control():
-    lcd_mostrar(
-        "Z1:{} SP:{:.0f}".format("ON" if zona1_habilitada else "OFF", CONSIGNA_Z1),
-        "Z2:{} SP:{:.0f}".format("ON" if zona2_habilitada else "OFF", CONSIGNA_Z2)
-    )
+zona1_activa = False
+zona2_activa = False
+salida1 = False
+salida2 = False
+rele1.value(0)
+rele2.value(0)
 
-def mostrar_motor():
-    lcd_mostrar("MOTOR STANDBY", "{:.1f} RPM {}".format(motor_velocidad, motor_sentido[:4]))
+cargar_config()
 
-def mostrar_velocidad():
-    if rpm_actual is None:
-        lcd_mostrar("RPM SIN CONFIG", "Configurar PPR")
-    else:
-        lcd_mostrar("RPM: {:.1f}".format(rpm_actual), "Pulsos: {}".format(pulsos_rpm))
-
-def mostrar_produccion():
-    metros = obtener_produccion()
-    if metros is None:
-        lcd_mostrar("PRODUCCION", "Calibrar sensor")
-    else:
-        lcd_mostrar("Metros: {:.2f}".format(metros), "Pulsos: {}".format(pulsos_rpm))
-
-def mostrar_configuracion():
-    if parametro_index == 0:
-        nombre = "CONSIGNA Z1"
-        valor = CONSIGNA_Z1
-    elif parametro_index == 1:
-        nombre = "CONSIGNA Z2"
-        valor = CONSIGNA_Z2
-    else:
-        nombre = "HISTERESIS"
-        valor = HISTERESIS
-    prefijo = "*" if editando else ""
-    lcd_mostrar(prefijo + nombre, "{:.1f} C".format(valor))
-
-def mostrar_alarmas():
-    if alarma_z1 or alarma_z2:
-        lcd_mostrar("Z1:" + (alarma_z1 or "OK"), "Z2:" + (alarma_z2 or "OK"))
-    else:
-        lcd_mostrar("SIN ALARMAS", "Sistema normal")
-
-def mostrar_estado():
-    w = "W" if mqtt_ok else ""
-    lcd_mostrar(
-        "Z1:{} Z2:{} {}".format("ON" if calefaccion_z1 else "OF", "ON" if calefaccion_z2 else "OF", w),
-        "DM542: STANDBY"
-    )
-
-def mostrar_pantalla():
-    if pantalla == "MENU":
-        mostrar_menu()
-    elif pantalla == "TEMPERATURAS":
-        mostrar_temperaturas()
-    elif pantalla == "CONTROL":
-        mostrar_control()
-    elif pantalla == "MOTOR":
-        mostrar_motor()
-    elif pantalla == "RPM":
-        mostrar_velocidad()
-    elif pantalla == "PRODUCCION":
-        mostrar_produccion()
-    elif pantalla == "CONFIG":
-        mostrar_configuracion()
-    elif pantalla == "ALARMAS":
-        mostrar_alarmas()
-    elif pantalla == "ESTADO":
-        mostrar_estado()
-
-# ============================================================
-# 15. EDICION DE PARAMETROS
-# ============================================================
-
-def modificar_parametro(direccion):
-    global CONSIGNA_Z1, CONSIGNA_Z2, HISTERESIS
-    if parametro_index == 0:
-        CONSIGNA_Z1 += direccion
-        if CONSIGNA_Z1 < 0:
-            CONSIGNA_Z1 = 0
-        if CONSIGNA_Z1 >= LIMITE_SEGURIDAD_C:
-            CONSIGNA_Z1 = LIMITE_SEGURIDAD_C - 1
-    elif parametro_index == 1:
-        CONSIGNA_Z2 += direccion
-        if CONSIGNA_Z2 < 0:
-            CONSIGNA_Z2 = 0
-        if CONSIGNA_Z2 >= LIMITE_SEGURIDAD_C:
-            CONSIGNA_Z2 = LIMITE_SEGURIDAD_C - 1
-    elif parametro_index == 2:
-        HISTERESIS += direccion * 0.5
-        if HISTERESIS < 0.5:
-            HISTERESIS = 0.5
-        if HISTERESIS > 20:
-            HISTERESIS = 20
-
-# ============================================================
-# 16. ACCIONES DEL MENU
-# ============================================================
-
-def entrar_menu():
-    global pantalla, parametro_index, editando
-    if menu_index == 0:
-        pantalla = "TEMPERATURAS"
-    elif menu_index == 1:
-        pantalla = "CONTROL"
-    elif menu_index == 2:
-        pantalla = "MOTOR"
-    elif menu_index == 3:
-        pantalla = "RPM"
-    elif menu_index == 4:
-        pantalla = "PRODUCCION"
-    elif menu_index == 5:
-        pantalla = "CONFIG"
-        parametro_index = 0
-        editando = False
-    elif menu_index == 6:
-        pantalla = "ALARMAS"
-    elif menu_index == 7:
-        pantalla = "ESTADO"
-    mostrar_pantalla()
-
-def pulsacion_corta():
-    global pantalla, zona1_habilitada, zona2_habilitada
-    global parametro_index, editando
-    if pantalla == "MENU":
-        entrar_menu()
-    elif pantalla == "CONTROL":
-        if not zona1_habilitada:
-            zona1_habilitada = True
-        elif not zona2_habilitada:
-            zona2_habilitada = True
-        else:
-            zona1_habilitada = False
-            zona2_habilitada = False
-        publicar_estado()
-        mostrar_control()
-    elif pantalla == "CONFIG":
-        if editando:
-            editando = False
-        else:
-            parametro_index += 1
-            if parametro_index >= len(parametros):
-                parametro_index = 0
-            editando = True
-        mostrar_configuracion()
-    elif pantalla == "MOTOR":
-        lcd_mostrar("DM542 STANDBY", "Sin pulsos salida")
-
-def pulsacion_larga():
-    global pantalla, editando
-    if pantalla != "MENU":
-        pantalla = "MENU"
-        editando = False
-        mostrar_menu()
-
-# ============================================================
-# 17. INICIO DEL SISTEMA
-# ============================================================
-
-lcd_iniciar()
-apagar_zona1()
-apagar_zona2()
+lcd_init()
 
 lcd_mostrar("FILARPET", "Iniciando...")
 time.sleep_ms(1000)
 
-lcd_mostrar("Conectando WiFi", "Espere...")
+lcd_mostrar("WiFi:", WIFI_SSID[:10])
 conectar_wifi()
 
 if wifi_ok:
@@ -662,65 +967,86 @@ else:
 
 time.sleep_ms(1000)
 
-lcd_mostrar("SISTEMA LISTO", "DM542 STANDBY")
+lcd_mostrar("Z1 OFF  Z2 OFF", "Motor deshabil.")
 time.sleep_ms(1000)
 
 pantalla = "MENU"
 mostrar_menu()
 
+print("--------------------------------")
+print("FILARPET INICIADO")
+print("WiFi:", "OK" if wifi_ok else "FALLO")
+print("MQTT:", "OK" if mqtt_ok else "FALLO")
+print("ZONA 1: DESHABILITADA")
+print("ZONA 2: DESHABILITADA")
+print("MOTOR: APAGADO")
+print("DM542: DESHABILITADO")
+print("GPIO7 PUL:", pul_pin.value())
+print("GPIO15 DIR:", dire.value())
+print("GPIO16 ENA:", ena.value())
+print("GPIO17 RELE:", rele1.value())
+print("GPIO18 RELE:", rele2.value())
+print("--------------------------------")
+
 # ============================================================
-# 18. BUCLE PRINCIPAL
+# 29. BUCLE PRINCIPAL
 # ============================================================
 
-ultimo_sensor = time.ticks_ms()
-ultimo_control = time.ticks_ms()
-ultimo_display = time.ticks_ms()
-ultimo_rpm = time.ticks_ms()
+ultima_lectura = time.ticks_ms()
+ultima_pantalla = time.ticks_ms()
+ultima_rpm = time.ticks_ms()
 ultimo_mqtt = time.ticks_ms()
+ultimo_reconectar = time.ticks_ms()
 
 while True:
 
     ahora = time.ticks_ms()
 
-    leer_encoder()
+    actualizar_motor()
+
+    cambio = leer_encoder()
+
+    if cambio != 0:
+        if pantalla == "MENU":
+            menu_pos += cambio
+            menu_pos %= len(opciones)
+            mostrar_menu()
+        elif pantalla.startswith("EDIT"):
+            modificar_edicion(cambio)
+            mostrar_edicion()
+
     leer_boton()
 
-    if movimiento_encoder != 0:
-        direccion = movimiento_encoder
-        movimiento_encoder = 0
-        if pantalla == "MENU":
-            menu_index += direccion
-            menu_index %= len(MENU)
+    if evento_largo:
+        if pantalla != "MENU":
+            pantalla = "MENU"
             mostrar_menu()
-        elif pantalla == "CONFIG":
-            if editando:
-                modificar_parametro(direccion)
+    elif evento_corto:
+        if pantalla == "MENU":
+            entrar_opcion()
+            if pantalla == "TEMP":
+                mostrar_temperaturas()
+            elif pantalla == "ESTADO":
+                mostrar_estado()
+            elif pantalla.startswith("EDIT"):
+                mostrar_edicion()
             else:
-                parametro_index += direccion
-                parametro_index %= len(parametros)
-            mostrar_configuracion()
-        elif pantalla == "CONTROL":
-            mostrar_control()
+                mostrar_menu()
+        elif pantalla.startswith("EDIT"):
+            confirmar_edicion()
+            mostrar_menu()
+        elif pantalla == "TEMP" or pantalla == "ESTADO":
+            pantalla = "MENU"
+            mostrar_menu()
 
-    if boton_evento is not None:
-        evento = boton_evento
-        boton_evento = None
-        if evento == "CORTO":
-            pulsacion_corta()
-        elif evento == "LARGO":
-            pulsacion_larga()
+    if time.ticks_diff(ahora, ultima_lectura) >= 1000:
+        ultima_lectura = ahora
+        leer_temperaturas()
+        actualizar_control()
 
-    if time.ticks_diff(ahora, ultimo_sensor) >= 300:
-        actualizar_temperaturas()
-        ultimo_sensor = ahora
-
-    if time.ticks_diff(ahora, ultimo_control) >= 200:
-        actualizar_control_termico()
-        ultimo_control = ahora
-
-    if time.ticks_diff(ahora, ultimo_rpm) >= 1000:
+    if time.ticks_diff(ahora, ultima_rpm) >= 1000:
+        ultima_rpm = ahora
         actualizar_rpm()
-        ultimo_rpm = ahora
 
     if time.ticks_diff(ahora, ultimo_mqtt) >= INTERVALO_MQTT:
         ultimo_mqtt = ahora
@@ -731,11 +1057,21 @@ while True:
                 publicar_estado()
             except:
                 mqtt_ok = False
+                print("MQTT desconectado")
                 gc.collect()
 
-    if time.ticks_diff(ahora, ultimo_display) >= 1000:
-        if pantalla != "MENU":
-            mostrar_pantalla()
-        ultimo_display = ahora
+    if not mqtt_ok and wifi_ok:
+        if time.ticks_diff(ahora, ultimo_reconectar) >= 15000:
+            ultimo_reconectar = ahora
+            reconectar_mqtt()
+
+    if time.ticks_diff(ahora, ultima_pantalla) >= 500:
+        ultima_pantalla = ahora
+        if pantalla == "TEMP":
+            mostrar_temperaturas()
+        elif pantalla == "ESTADO":
+            mostrar_estado()
+        elif pantalla == "MOTOR":
+            mostrar_motor()
 
     time.sleep_ms(5)
