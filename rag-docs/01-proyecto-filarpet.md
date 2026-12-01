@@ -6,10 +6,10 @@
 En Colombia, las botellas PET desechadas representan un alto porcentaje de los residuos plasticos urbanos. Actualmente no existen soluciones accesibles para que pequenos talleres o emprendedores transformen PET reciclado en filamento de impresion 3D de forma controlada y monitoreada. El proceso de extrusion requiere un control preciso de temperatura en multiples zonas, velocidad del motor extrusor y monitoreo en tiempo real para garantizar un filamento de diametro uniforme (1.75 mm).
 
 ### Objetivo General
-Disenar e implementar un sistema inteligente de extrusion de filamento PET reciclado con control termico ON-OFF con histeresis en dos zonas, motor paso a paso DM542, monitoreo remoto via MQTT y visualizacion historica en Grafana, que permita producir filamento de calidad para impresion 3D.
+Disenar e implementar un sistema inteligente de extrusion de filamento PET reciclado con control termico PID en dos zonas, motor paso a paso DM542, monitoreo remoto via MQTT y visualizacion historica en Grafana, que permita producir filamento de calidad para impresion 3D.
 
 ### Objetivos Especificos
-1. Implementar control termico ON-OFF con histeresis independiente para dos zonas de calefaccion (canon y boquilla) usando termocuplas tipo K con MAX6675.
+1. Implementar control termico PID independiente para dos zonas de calefaccion (canon y boquilla) usando termocuplas tipo K con MAX6675, con salida PWM proporcional en tiempo sobre reles.
 2. Controlar el motor extrusor DM542 (Nema 23) con rampa de aceleracion y desaceleracion progresiva (30-300 Hz).
 3. Integrar comunicacion WiFi y protocolo MQTT para telemetria y control remoto desde una aplicacion web.
 4. Desplegar un stack de monitoreo con InfluxDB, Telegraf y Grafana para visualizacion historica de datos.
@@ -26,7 +26,8 @@ Disenar e implementar un sistema inteligente de extrusion de filamento PET recic
 - Temperatura zona 2 (boquilla): 0-300 grados Celsius, medida con termocupla tipo K + MAX6675.
 - RPM del motor: medido con sensor optico HC-020K (20 pulsos por revolucion).
 - Frecuencia del motor: 30-300 Hz, controlada por PWM al driver DM542.
-- Estado de calefaccion: ON/OFF para cada zona, controlado por reles.
+- Salida PID zona 1: 0-100%, controlado por PID con PWM proporcional en tiempo sobre reles.
+- Salida PID zona 2: 0-100%, controlado por PID con PWM proporcional en tiempo sobre reles.
 - Estado del motor: APAGADO, ARRANCANDO, FUNCIONANDO, DESACELERANDO.
 
 ## Arquitectura del Sistema
@@ -35,7 +36,7 @@ Disenar e implementar un sistema inteligente de extrusion de filamento PET recic
 
 #### ESP32-S3 (Microcontrolador principal)
 - Plataforma: MicroPython
-- Funcion: adquisicion de datos de sensores, control termico ON-OFF con histeresis, generacion de pulsos PWM para el motor DM542, interfaz de usuario local (LCD + encoder), comunicacion MQTT.
+- Funcion: adquisicion de datos de sensores, control termico PID con salida PWM proporcional, generacion de pulsos PWM para el motor DM542, interfaz de usuario local (LCD + encoder), comunicacion MQTT.
 - Conexion WiFi: SSID "Juancho", red local del laboratorio.
 - Protocolo: MQTT hacia broker publico broker.hivemq.com:1883.
 
@@ -50,7 +51,7 @@ Disenar e implementar un sistema inteligente de extrusion de filamento PET recic
 
 #### Interfaz Local
 - LCD 16x2 con interfaz I2C (PCF8574, direccion 0x27). SDA=GPIO8, SCL=GPIO9.
-- Menu de 10 opciones: Temperaturas, Ajustar Z1, Ajustar Z2, Activar Z1, Activar Z2, Histeresis, Motor ON/OFF, Velocidad motor, Sentido motor, Estado sistema.
+- Menu de 12 opciones: Temperaturas, Ajustar Z1, Ajustar Z2, Activar Z1, Activar Z2, PID Kp, PID Ki, PID Kd, Motor ON/OFF, Velocidad motor, Sentido motor, Estado sistema.
 
 ### Diagrama de Comunicaciones
 
@@ -65,30 +66,41 @@ ESP32-S3 --WiFi--> broker.hivemq.com:1883 (MQTT publico)
 ```
 
 ### Topicos MQTT
-- `extrusora/sensores`: datos de temperatura, RPM, frecuencia, histeresis. Publicado por ESP32 cada 3 segundos.
+- `extrusora/sensores`: datos de temperatura, RPM, frecuencia, salida PID (pid1, pid2), parametros PID (pid_kp, pid_ki, pid_kd). Publicado por ESP32 cada 3 segundos.
 - `extrusora/estado`: estado del motor, calefaccion, alarmas, sentido, objetivos de temperatura. Publicado por ESP32 al cambiar estado.
-- `extrusora/comandos`: comandos remotos desde la web (set_cal1, set_cal2, set_temp1, set_temp2, set_motor, set_velocidad, set_sentido, emergency_stop). Publicado por Flask app.
+- `extrusora/comandos`: comandos remotos desde la web (set_cal1, set_cal2, set_temp1, set_temp2, set_motor, set_velocidad, set_sentido, set_pid_kp, set_pid_ki, set_pid_kd, emergency_stop). Publicado por Flask app.
 
 ## Tecnica de Control
 
-### Control Termico ON-OFF con Histeresis
-El sistema utiliza control ON-OFF (todo o nada) con banda de histeresis configurable (1-10 grados C, por defecto 1 grado C) para cada zona de calefaccion.
+### Control Termico PID con Salida PWM Proporcional en Tiempo
+El sistema utiliza control PID (Proporcional-Integral-Derivativo) para cada zona de calefaccion, con salida modulada por PWM proporcional en tiempo sobre reles.
 
-**Funcionamiento:**
-- Si la temperatura actual esta por debajo del objetivo menos la histeresis (T < Tobj - H), el rele se activa (calefaccion ON).
-- Si la temperatura actual alcanza el objetivo (T >= Tobj), el rele se desactiva (calefaccion OFF).
-- Esto evita conmutaciones rapidas (chattering) del rele.
+**Parametros PID:**
+- Kp (proporcional): 8.0 por defecto. Respuesta inmediata al error.
+- Ki (integral): 0.3 por defecto. Elimina el error en estado estacionario.
+- Kd (derivativo): 2.0 por defecto. Reduce el sobrepaso y las oscilaciones.
+- Anti-windup: limite integral de 100.0 para evitar saturacion.
+- Todos los parametros son configurables desde el menu local y por MQTT.
+
+**Salida PWM proporcional en tiempo:**
+- Periodo de 2 segundos (2000 ms).
+- La salida PID (0-100%) determina el porcentaje de tiempo ON del rele dentro de cada periodo.
+- Ejemplo: salida PID = 60% -> rele ON 1200 ms, rele OFF 800 ms.
+- La conmutacion se ejecuta en el bucle principal cada 5 ms para maxima precision.
+
+**Ecuacion PID:**
+salida = Kp * error + Ki * integral(error) + Kd * derivada(error)
+Donde error = temperatura_objetivo - temperatura_actual.
+
+**Ventajas sobre ON-OFF:**
+1. Control mas suave y preciso de la temperatura.
+2. Menor oscilacion alrededor del setpoint (tipicamente menos de 1 grado C vs 2-5 grados con ON-OFF).
+3. Menor estres mecanico en los reles (conmutaciones predecibles cada 2 segundos).
+4. Mejor calidad del filamento extruido por estabilidad termica.
 
 **Seguridad:**
 - Limite maximo de seguridad: 300 grados C. Si la temperatura supera este valor, la zona se desactiva automaticamente y se genera una alarma.
 - Si la termocupla se desconecta (lectura None), la zona se desactiva y se genera alarma.
-
-**Justificacion de la tecnica:**
-Se selecciono control ON-OFF con histeresis por las siguientes razones:
-1. Las resistencias de calefaccion no admiten control proporcional directo (se activan/desactivan con reles).
-2. La masa termica del canon y la boquilla proporciona inercia suficiente para que el control ON-OFF mantenga la temperatura dentro de un rango aceptable.
-3. La histeresis configurable permite ajustar la precision segun el material y las condiciones de operacion.
-4. Es mas simple y robusto que un PID para este tipo de actuador (rele).
 
 ### Control del Motor DM542
 El motor paso a paso se controla mediante PWM:

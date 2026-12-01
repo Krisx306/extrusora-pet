@@ -17,8 +17,9 @@ ARCHIVO_CONFIG = "filarpet.cfg"
 TEMP_MAX_SEGURIDAD = 300
 
 PASO_TEMPERATURA = 5
-PASO_HISTERESIS = 1
 PASO_VELOCIDAD = 10
+
+PID_PERIODO_MS = 2000
 
 FRECUENCIA_MIN = 30
 FRECUENCIA_MAX = 300
@@ -149,19 +150,36 @@ rele1.value(0)
 rele2.value(0)
 
 # ============================================================
-# 10. VARIABLES TERMICAS
+# 10. VARIABLES TERMICAS Y PID
 # ============================================================
 
 temp_obj1 = 30
 temp_obj2 = 30
-
-histeresis = 1
 
 temp1 = None
 temp2 = None
 
 alarma1 = False
 alarma2 = False
+
+# Parametros PID (compartidos para ambas zonas por defecto)
+pid_kp = 8.0
+pid_ki = 0.3
+pid_kd = 2.0
+
+# Estado interno PID zona 1
+pid1_integral = 0.0
+pid1_error_ant = 0.0
+pid1_salida = 0.0
+
+# Estado interno PID zona 2
+pid2_integral = 0.0
+pid2_error_ant = 0.0
+pid2_salida = 0.0
+
+# PWM lento por software para reles
+pid1_inicio_periodo = 0
+pid2_inicio_periodo = 0
 
 # ============================================================
 # 11. LCD
@@ -230,7 +248,8 @@ def lcd_mostrar(linea1, linea2):
 
 def cargar_config():
     global temp_obj1, temp_obj2
-    global histeresis, frecuencia_objetivo
+    global frecuencia_objetivo
+    global pid_kp, pid_ki, pid_kd
 
     try:
         with open(ARCHIVO_CONFIG, "r") as archivo:
@@ -238,13 +257,17 @@ def cargar_config():
 
         temp_obj1 = int(datos.get("temp_obj1", 30))
         temp_obj2 = int(datos.get("temp_obj2", 30))
-        histeresis = int(datos.get("histeresis", 1))
         frecuencia_objetivo = int(datos.get("frecuencia_objetivo", 30))
+        pid_kp = float(datos.get("pid_kp", 8.0))
+        pid_ki = float(datos.get("pid_ki", 0.3))
+        pid_kd = float(datos.get("pid_kd", 2.0))
 
         temp_obj1 = max(0, min(300, temp_obj1))
         temp_obj2 = max(0, min(300, temp_obj2))
-        histeresis = max(1, min(10, histeresis))
         frecuencia_objetivo = max(FRECUENCIA_MIN, min(FRECUENCIA_MAX, frecuencia_objetivo))
+        pid_kp = max(0.0, min(50.0, pid_kp))
+        pid_ki = max(0.0, min(10.0, pid_ki))
+        pid_kd = max(0.0, min(20.0, pid_kd))
 
         print("Configuracion cargada")
 
@@ -256,8 +279,10 @@ def guardar_config():
     datos = {
         "temp_obj1": temp_obj1,
         "temp_obj2": temp_obj2,
-        "histeresis": histeresis,
-        "frecuencia_objetivo": frecuencia_objetivo
+        "frecuencia_objetivo": frecuencia_objetivo,
+        "pid_kp": pid_kp,
+        "pid_ki": pid_ki,
+        "pid_kd": pid_kd
     }
 
     try:
@@ -304,8 +329,20 @@ def leer_temperaturas():
 
 
 # ============================================================
-# 14. CONTROL TERMICO
+# 14. CONTROL TERMICO PID
 # ============================================================
+
+INTEGRAL_MAX = 100.0
+
+
+def calcular_pid(temperatura, objetivo, integral, error_ant):
+    error = objetivo - temperatura
+    integral += error
+    integral = max(-INTEGRAL_MAX, min(INTEGRAL_MAX, integral))
+    derivada = error - error_ant
+    salida = pid_kp * error + pid_ki * integral + pid_kd * derivada
+    salida = max(0.0, min(100.0, salida))
+    return salida, integral, error
 
 
 def aplicar_salidas():
@@ -324,36 +361,73 @@ def actualizar_control():
     global salida1, salida2
     global zona1_activa, zona2_activa
     global alarma1, alarma2
+    global pid1_integral, pid1_error_ant, pid1_salida
+    global pid2_integral, pid2_error_ant, pid2_salida
 
+    # --- ZONA 1 ---
     if not zona1_activa:
-        salida1 = False
+        pid1_salida = 0.0
+        pid1_integral = 0.0
+        pid1_error_ant = 0.0
         alarma1 = False
     elif temp1 is None or temp1 >= TEMP_MAX_SEGURIDAD:
-        salida1 = False
+        pid1_salida = 0.0
+        pid1_integral = 0.0
+        pid1_error_ant = 0.0
         zona1_activa = False
         alarma1 = True
     else:
-        if salida1:
-            if temp1 >= temp_obj1:
-                salida1 = False
-        else:
-            if temp1 <= temp_obj1 - histeresis:
-                salida1 = True
+        pid1_salida, pid1_integral, pid1_error_ant = calcular_pid(
+            temp1, temp_obj1, pid1_integral, pid1_error_ant
+        )
 
+    # --- ZONA 2 ---
     if not zona2_activa:
-        salida2 = False
+        pid2_salida = 0.0
+        pid2_integral = 0.0
+        pid2_error_ant = 0.0
         alarma2 = False
     elif temp2 is None or temp2 >= TEMP_MAX_SEGURIDAD:
-        salida2 = False
+        pid2_salida = 0.0
+        pid2_integral = 0.0
+        pid2_error_ant = 0.0
         zona2_activa = False
         alarma2 = True
     else:
-        if salida2:
-            if temp2 >= temp_obj2:
-                salida2 = False
-        else:
-            if temp2 <= temp_obj2 - histeresis:
-                salida2 = True
+        pid2_salida, pid2_integral, pid2_error_ant = calcular_pid(
+            temp2, temp_obj2, pid2_integral, pid2_error_ant
+        )
+
+
+def actualizar_pwm_reles():
+    global salida1, salida2
+    global pid1_inicio_periodo, pid2_inicio_periodo
+
+    ahora = time.ticks_ms()
+
+    # Zona 1: PWM lento
+    dt1 = time.ticks_diff(ahora, pid1_inicio_periodo)
+    if dt1 >= PID_PERIODO_MS:
+        pid1_inicio_periodo = ahora
+        dt1 = 0
+
+    tiempo_on1 = int(pid1_salida * PID_PERIODO_MS / 100.0)
+    if zona1_activa and pid1_salida > 0:
+        salida1 = dt1 < tiempo_on1
+    else:
+        salida1 = False
+
+    # Zona 2: PWM lento
+    dt2 = time.ticks_diff(ahora, pid2_inicio_periodo)
+    if dt2 >= PID_PERIODO_MS:
+        pid2_inicio_periodo = ahora
+        dt2 = 0
+
+    tiempo_on2 = int(pid2_salida * PID_PERIODO_MS / 100.0)
+    if zona2_activa and pid2_salida > 0:
+        salida2 = dt2 < tiempo_on2
+    else:
+        salida2 = False
 
     aplicar_salidas()
 
@@ -574,7 +648,9 @@ opciones = [
     "Ajustar Z2",
     "Activar Z1",
     "Activar Z2",
-    "Histeresis",
+    "PID Kp",
+    "PID Ki",
+    "PID Kd",
     "Motor ON/OFF",
     "Velocidad motor",
     "Sentido motor",
@@ -584,6 +660,7 @@ opciones = [
 menu_pos = 0
 pantalla = "MENU"
 valor_edicion = 0
+valor_edicion_f = 0.0
 
 
 def mostrar_menu():
@@ -600,20 +677,22 @@ def mostrar_menu():
 def mostrar_temperaturas():
     t1 = "--" if temp1 is None else str(round(temp1, 1))
     t2 = "--" if temp2 is None else str(round(temp2, 1))
+    p1 = int(pid1_salida)
+    p2 = int(pid2_salida)
     lcd_mostrar(
         "Z1:" + t1 + " Z2:" + t2,
-        "OBJ:%d/%d C" % (temp_obj1, temp_obj2)
+        "PID:%d%%/%d%% " % (p1, p2)
     )
 
 
 def mostrar_estado():
-    estado_z1 = "ON" if zona1_activa else "OFF"
-    estado_z2 = "ON" if zona2_activa else "OFF"
-    motor_txt = "ON" if motor_encendido else "OFF"
-    w = " W" if mqtt_ok else ""
+    p1 = int(pid1_salida)
+    p2 = int(pid2_salida)
+    motor_txt = "ON" if motor_encendido else "OF"
+    w = "W" if mqtt_ok else ""
     lcd_mostrar(
-        "Z1:" + estado_z1 + " Z2:" + estado_z2 + w,
-        "M:" + motor_txt + " RPM:" + str(rpm_actual)
+        "P:%d%%/%d%% %s %s" % (p1, p2, motor_txt, w),
+        "RPM:%d F:%dHz" % (rpm_actual, frecuencia_actual)
     )
 
 
@@ -645,9 +724,15 @@ def entrar_opcion():
     elif opcion == "Ajustar Z2":
         valor_edicion = temp_obj2
         pantalla = "EDIT_Z2"
-    elif opcion == "Histeresis":
-        valor_edicion = histeresis
-        pantalla = "EDIT_H"
+    elif opcion == "PID Kp":
+        valor_edicion_f = pid_kp
+        pantalla = "EDIT_KP"
+    elif opcion == "PID Ki":
+        valor_edicion_f = pid_ki
+        pantalla = "EDIT_KI"
+    elif opcion == "PID Kd":
+        valor_edicion_f = pid_kd
+        pantalla = "EDIT_KD"
     elif opcion == "Activar Z1":
         zona1_activa = not zona1_activa
         if not zona1_activa:
@@ -684,32 +769,44 @@ def entrar_opcion():
 
 
 def modificar_edicion(cambio):
-    global valor_edicion
+    global valor_edicion, valor_edicion_f
 
     if pantalla == "EDIT_Z1" or pantalla == "EDIT_Z2":
         valor_edicion += cambio * PASO_TEMPERATURA
         valor_edicion = max(0, min(300, valor_edicion))
-    elif pantalla == "EDIT_H":
-        valor_edicion += cambio * PASO_HISTERESIS
-        valor_edicion = max(1, min(10, valor_edicion))
     elif pantalla == "EDIT_VEL":
         valor_edicion += cambio * PASO_VELOCIDAD
         valor_edicion = max(FRECUENCIA_MIN, min(FRECUENCIA_MAX, valor_edicion))
+    elif pantalla == "EDIT_KP":
+        valor_edicion_f += cambio * 0.5
+        valor_edicion_f = max(0.0, min(50.0, valor_edicion_f))
+    elif pantalla == "EDIT_KI":
+        valor_edicion_f += cambio * 0.1
+        valor_edicion_f = max(0.0, min(10.0, valor_edicion_f))
+        valor_edicion_f = round(valor_edicion_f, 1)
+    elif pantalla == "EDIT_KD":
+        valor_edicion_f += cambio * 0.5
+        valor_edicion_f = max(0.0, min(20.0, valor_edicion_f))
 
 
 def confirmar_edicion():
     global temp_obj1, temp_obj2
-    global histeresis, frecuencia_objetivo
+    global frecuencia_objetivo
+    global pid_kp, pid_ki, pid_kd
     global pantalla
 
     if pantalla == "EDIT_Z1":
         temp_obj1 = valor_edicion
     elif pantalla == "EDIT_Z2":
         temp_obj2 = valor_edicion
-    elif pantalla == "EDIT_H":
-        histeresis = valor_edicion
     elif pantalla == "EDIT_VEL":
         frecuencia_objetivo = valor_edicion
+    elif pantalla == "EDIT_KP":
+        pid_kp = valor_edicion_f
+    elif pantalla == "EDIT_KI":
+        pid_ki = valor_edicion_f
+    elif pantalla == "EDIT_KD":
+        pid_kd = valor_edicion_f
 
     guardar_config()
     publicar_estado()
@@ -721,10 +818,14 @@ def mostrar_edicion():
         lcd_mostrar("Temperatura Z1", str(valor_edicion) + " C")
     elif pantalla == "EDIT_Z2":
         lcd_mostrar("Temperatura Z2", str(valor_edicion) + " C")
-    elif pantalla == "EDIT_H":
-        lcd_mostrar("Histeresis", str(valor_edicion) + " C")
     elif pantalla == "EDIT_VEL":
         lcd_mostrar("Velocidad motor", str(valor_edicion) + " Hz")
+    elif pantalla == "EDIT_KP":
+        lcd_mostrar("PID Kp", str(valor_edicion_f))
+    elif pantalla == "EDIT_KI":
+        lcd_mostrar("PID Ki", str(valor_edicion_f))
+    elif pantalla == "EDIT_KD":
+        lcd_mostrar("PID Kd", str(valor_edicion_f))
 
 
 # ============================================================
@@ -805,8 +906,9 @@ def conectar_wifi():
 def on_mqtt_message(topic, msg):
     global zona1_activa, zona2_activa
     global salida1, salida2
-    global temp_obj1, temp_obj2, histeresis
+    global temp_obj1, temp_obj2
     global frecuencia_objetivo
+    global pid_kp, pid_ki, pid_kd
 
     try:
         data = json.loads(msg)
@@ -834,6 +936,18 @@ def on_mqtt_message(topic, msg):
 
         elif accion == "set_velocidad":
             frecuencia_objetivo = max(FRECUENCIA_MIN, min(FRECUENCIA_MAX, int(data.get("value", 30))))
+            guardar_config()
+
+        elif accion == "set_pid_kp":
+            pid_kp = max(0.0, min(50.0, float(data.get("value", 8.0))))
+            guardar_config()
+
+        elif accion == "set_pid_ki":
+            pid_ki = max(0.0, min(10.0, float(data.get("value", 0.3))))
+            guardar_config()
+
+        elif accion == "set_pid_kd":
+            pid_kd = max(0.0, min(20.0, float(data.get("value", 2.0))))
             guardar_config()
 
         elif accion == "set_motor":
@@ -887,7 +1001,8 @@ def publicar_sensores():
             "temp_obj1": temp_obj1,
             "temp_obj2": temp_obj2,
             "frecuencia": frecuencia_actual,
-            "histeresis": histeresis,
+            "pid1": round(pid1_salida, 1),
+            "pid2": round(pid2_salida, 1),
         })
         mqtt_client.publish(TOPIC_SENSORES, payload)
     except:
@@ -911,6 +1026,9 @@ def publicar_estado():
             "alarma2": alarma2,
             "temp_obj1": temp_obj1,
             "temp_obj2": temp_obj2,
+            "pid_kp": pid_kp,
+            "pid_ki": pid_ki,
+            "pid_kd": pid_kd,
         })
         mqtt_client.publish(TOPIC_ESTADO, payload)
     except:
@@ -951,7 +1069,10 @@ cargar_config()
 
 lcd_init()
 
-lcd_mostrar("FILARPET", "Iniciando...")
+pid1_inicio_periodo = time.ticks_ms()
+pid2_inicio_periodo = time.ticks_ms()
+
+lcd_mostrar("FILARPET PID", "Iniciando...")
 time.sleep_ms(1000)
 
 lcd_mostrar("WiFi:", WIFI_SSID[:10])
@@ -1038,6 +1159,8 @@ while True:
         elif pantalla == "TEMP" or pantalla == "ESTADO":
             pantalla = "MENU"
             mostrar_menu()
+
+    actualizar_pwm_reles()
 
     if time.ticks_diff(ahora, ultima_lectura) >= 1000:
         ultima_lectura = ahora

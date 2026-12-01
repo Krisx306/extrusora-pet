@@ -11,7 +11,7 @@
 ### Etapa 2: Planificacion e Investigacion
 - Se definio la arquitectura del sistema: ESP32-S3 + sensores + actuadores + MQTT + dashboard web.
 - Se selecciono MicroPython como plataforma de firmware por su facilidad de desarrollo y depuracion.
-- Se eligio control ON-OFF con histeresis por compatibilidad con actuadores de tipo rele.
+- Se eligio control PID con salida PWM proporcional en tiempo, compatible con actuadores de tipo rele (periodo 2 s).
 - Se diseno el mapeo de pines GPIO para la ESP32-S3.
 - Se selecciono el driver DM542 por su capacidad de manejar motores Nema 23 de alto torque.
 
@@ -30,7 +30,7 @@
 ### Etapa 5: Escalabilidad y Evaluacion
 - Se realizaron calculos de escalabilidad para 1, 10, 50 y 100 extrusoras.
 - Se documento el modelo Canvas con propuesta de valor y estructura de costos.
-- Se identificaron mejoras futuras: control PID, sensor de diametro, app movil.
+- Se identificaron mejoras futuras: autotuning PID, sensor de diametro, app movil.
 
 ## Metodologia Scrum
 
@@ -54,7 +54,7 @@
 **Responsables:** Camilo Andres Padilla Arevalo (firmware), Juan Carlos Isael Peralta Zambrano (circuito), Stiven Alexander Gonzalez Rodriguez (pruebas).
 **Incremento terminado:**
 - Firmware con lectura de 2 termocuplas MAX6675.
-- Control ON-OFF con histeresis configurable.
+- Control PID con parametros Kp, Ki, Kd configurables.
 - Motor DM542 con PWM y rampa de aceleracion.
 - Menu local en LCD 16x2 con encoder HW-040.
 - Sensor RPM HC-020K con lectura por interrupcion.

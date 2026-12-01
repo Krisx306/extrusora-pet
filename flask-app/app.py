@@ -32,7 +32,11 @@ machine_state = {
     'estado_motor': 'APAGADO',
     'sentido': 0,
     'frecuencia': 0,
-    'histeresis': 1,
+    'pid1': 0.0,
+    'pid2': 0.0,
+    'pid_kp': 8.0,
+    'pid_ki': 0.3,
+    'pid_kd': 2.0,
     'alarma1': False,
     'alarma2': False,
     'wifi': False,
@@ -70,8 +74,16 @@ def on_message(client, userdata, msg):
                 machine_state['temp_zona2'] = int(data['temp_obj2'])
             if 'frecuencia' in data:
                 machine_state['frecuencia'] = int(data['frecuencia'])
-            if 'histeresis' in data:
-                machine_state['histeresis'] = int(data['histeresis'])
+            if 'pid1' in data:
+                machine_state['pid1'] = round(float(data['pid1']), 1)
+            if 'pid2' in data:
+                machine_state['pid2'] = round(float(data['pid2']), 1)
+            if 'pid_kp' in data:
+                machine_state['pid_kp'] = round(float(data['pid_kp']), 1)
+            if 'pid_ki' in data:
+                machine_state['pid_ki'] = round(float(data['pid_ki']), 1)
+            if 'pid_kd' in data:
+                machine_state['pid_kd'] = round(float(data['pid_kd']), 1)
 
             now = time.time()
             sensor_history['temp'].append(machine_state['temp_actual1'])
@@ -188,6 +200,21 @@ def handle_web_command(data):
         val = max(30, min(300, int(data.get('value', 30))))
         machine_state['velocidad_motor'] = val
         mqtt_publish_command('set_velocidad', val)
+
+    elif action == 'set_pid_kp':
+        val = max(0.0, min(50.0, float(data.get('value', 8.0))))
+        machine_state['pid_kp'] = val
+        mqtt_publish_command('set_pid_kp', val)
+
+    elif action == 'set_pid_ki':
+        val = max(0.0, min(10.0, float(data.get('value', 0.3))))
+        machine_state['pid_ki'] = val
+        mqtt_publish_command('set_pid_ki', val)
+
+    elif action == 'set_pid_kd':
+        val = max(0.0, min(50.0, float(data.get('value', 2.0))))
+        machine_state['pid_kd'] = val
+        mqtt_publish_command('set_pid_kd', val)
 
     elif action == 'emergency_stop':
         machine_state['calentamiento1'] = False

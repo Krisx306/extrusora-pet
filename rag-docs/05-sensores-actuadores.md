@@ -50,7 +50,7 @@
 - **Pines ESP32-S3**: Rele zona 1 = GPIO17, Rele zona 2 = GPIO18.
 - **Logica**: HIGH (1) = encendido, LOW (0) = apagado.
 - **Resistencias**: 200W cada una, alimentadas a 220V AC (controladas por rele).
-- **Control**: ON-OFF con histeresis. El firmware decide encender o apagar segun la diferencia entre temperatura actual y objetivo.
+- **Control**: PID con salida PWM proporcional en tiempo. Periodo de 2 segundos. La salida PID (0-100%) determina el tiempo de encendido del rele dentro de cada periodo. Parametros por defecto: Kp=8.0, Ki=0.3, Kd=2.0. Anti-windup con limite integral de 100.0.
 
 ### LCD 16x2 con I2C (PCF8574)
 - **Funcion**: Mostrar informacion del sistema y menus al operador.
@@ -80,11 +80,11 @@
 
 ## Demostracion de Entrada-Salida
 
-### Ejemplo 1: Control termico
-- **Entrada**: Termocupla zona 1 mide 175 grados C. Objetivo configurado: 180 grados C. Histeresis: 2 grados C.
-- **Logica**: 175 <= 180 - 2 = 178. Condicion cumplida, se activa calefaccion.
-- **Salida**: Rele zona 1 se enciende (GPIO17 = HIGH). La resistencia de 200W calienta el canon.
-- **Resultado**: La temperatura sube hasta alcanzar 180 grados C, momento en que el rele se apaga.
+### Ejemplo 1: Control termico PID
+- **Entrada**: Termocupla zona 1 mide 175 grados C. Objetivo configurado: 230 grados C. PID Kp=8.0, Ki=0.3, Kd=2.0.
+- **Logica**: Error = 230 - 175 = 55. El PID calcula salida = Kp*error + Ki*integral + Kd*derivada. Con error grande, la salida se satura en 100%.
+- **Salida**: Rele zona 1 permanece encendido el 100% del periodo de 2 segundos (2000 ms ON, 0 ms OFF).
+- **Resultado**: A medida que la temperatura se acerca al objetivo, la salida PID disminuye. A 225 grados C, la salida puede ser 40%, lo que significa 800 ms ON y 1200 ms OFF por periodo, logrando un control suave sin oscilaciones.
 
 ### Ejemplo 2: Motor extrusor
 - **Entrada**: Operador selecciona "Motor ON/OFF" en el menu y pulsa el encoder.

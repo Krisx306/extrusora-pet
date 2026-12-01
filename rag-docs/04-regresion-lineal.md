@@ -37,6 +37,6 @@ Diferencia entre datos medidos y simulados:
 - Datos simulados: generados con numpy usando una tasa de calentamiento de 0.35 grados C/s mas ruido gaussiano de 0.5 grados C.
 
 ## Limitaciones
-- La regresion lineal solo es valida durante la fase de calentamiento (antes de que el control ON-OFF empiece a actuar).
-- Una vez que la temperatura alcanza el objetivo, la temperatura oscila alrededor del setpoint y la relacion ya no es lineal.
+- La regresion lineal solo es valida durante la fase de calentamiento (antes de que el control PID estabilice la temperatura).
+- Una vez que la temperatura alcanza el objetivo, el PID modula la potencia para mantener el setpoint y la relacion ya no es lineal.
 - No se incluyen variables ambientales (temperatura del aire, corrientes de aire) que afectan la tasa de calentamiento.
