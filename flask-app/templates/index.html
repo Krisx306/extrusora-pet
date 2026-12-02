@@ -57,6 +57,11 @@
             <span>MOTOR</span>
             <span class="menu-arrow">&rsaquo;</span>
           </button>
+          <button class="menu-item" data-view="viewPID">
+            <span class="menu-icon">&#9881;</span>
+            <span>CONTROL PID</span>
+            <span class="menu-arrow">&rsaquo;</span>
+          </button>
           <button class="menu-item" data-view="viewEstado">
             <span class="menu-icon">&#9783;</span>
             <span>ESTADO</span>
@@ -90,7 +95,7 @@
           </div>
 
           <div class="config-block">
-            <label class="config-label">Velocidad Motor (%)</label>
+            <label class="config-label">Velocidad Motor (Hz, min 30)</label>
             <div class="config-adjuster">
               <button class="adj-btn" data-action="set_velocidad" data-step="-5">&minus;</button>
               <span class="adj-value" id="cfgVelocidad">40</span>
@@ -156,7 +161,7 @@
             <div class="sensor-card">
               <span class="sensor-label">Velocidad</span>
               <span class="sensor-value" id="motVelocidad">40</span>
-              <span class="sensor-unit">%</span>
+              <span class="sensor-unit">Hz</span>
             </div>
             <div class="sensor-card">
               <span class="sensor-label">RPM</span>
@@ -169,6 +174,58 @@
             <span class="toggle-status" id="motStatus">OFF</span>
             <span class="toggle-label">PULSAR PARA ARRANCAR</span>
           </button>
+        </div>
+
+        <!-- PID -->
+        <div class="menu-view" id="viewPID">
+          <div class="menu-header">
+            <button class="btn-back" id="backPID">&lsaquo; Menu</button>
+            <span class="menu-title">Control PID</span>
+          </div>
+
+          <div class="pid-output-row">
+            <div class="pid-output-block">
+              <span class="pid-output-label">PID Zona 1</span>
+              <div class="pid-bar-track">
+                <div class="pid-bar-fill pid-bar-z1" id="pidBar1" style="width:0%"></div>
+              </div>
+              <span class="pid-output-value" id="pidVal1">0%</span>
+            </div>
+            <div class="pid-output-block">
+              <span class="pid-output-label">PID Zona 2</span>
+              <div class="pid-bar-track">
+                <div class="pid-bar-fill pid-bar-z2" id="pidBar2" style="width:0%"></div>
+              </div>
+              <span class="pid-output-value" id="pidVal2">0%</span>
+            </div>
+          </div>
+
+          <div class="config-block">
+            <label class="config-label">Kp (Proporcional)</label>
+            <div class="config-adjuster">
+              <button class="adj-btn adj-pid" data-action="set_pid_kp" data-step="-0.5">&minus;</button>
+              <span class="adj-value" id="cfgPidKp">5.0</span>
+              <button class="adj-btn adj-pid" data-action="set_pid_kp" data-step="0.5">+</button>
+            </div>
+          </div>
+
+          <div class="config-block">
+            <label class="config-label">Ki (Integral)</label>
+            <div class="config-adjuster">
+              <button class="adj-btn adj-pid" data-action="set_pid_ki" data-step="-0.05">&minus;</button>
+              <span class="adj-value" id="cfgPidKi">0.15</span>
+              <button class="adj-btn adj-pid" data-action="set_pid_ki" data-step="0.05">+</button>
+            </div>
+          </div>
+
+          <div class="config-block">
+            <label class="config-label">Kd (Derivativo)</label>
+            <div class="config-adjuster">
+              <button class="adj-btn adj-pid" data-action="set_pid_kd" data-step="-0.5">&minus;</button>
+              <span class="adj-value" id="cfgPidKd">4.0</span>
+              <button class="adj-btn adj-pid" data-action="set_pid_kd" data-step="0.5">+</button>
+            </div>
+          </div>
         </div>
 
         <!-- ESTADO -->
@@ -202,6 +259,14 @@
             <div class="status-item">
               <span class="status-label">RPM</span>
               <span class="status-val" id="estRPM">0</span>
+            </div>
+            <div class="status-item">
+              <span class="status-label">PID Z1</span>
+              <span class="status-val" id="estPid1">0%</span>
+            </div>
+            <div class="status-item">
+              <span class="status-label">PID Z2</span>
+              <span class="status-val" id="estPid2">0%</span>
             </div>
             <div class="status-item">
               <span class="status-label">WiFi ESP32</span>

@@ -187,12 +187,12 @@ def handle_web_command(data):
         mqtt_publish_command('set_motor', machine_state['motor'])
 
     elif action == 'set_temp_zona1':
-        val = max(50, min(280, int(data.get('value', 180))))
+        val = max(25, min(280, int(data.get('value', 180))))
         machine_state['temp_zona1'] = val
         mqtt_publish_command('set_temp1', val)
 
     elif action == 'set_temp_zona2':
-        val = max(50, min(280, int(data.get('value', 190))))
+        val = max(25, min(280, int(data.get('value', 190))))
         machine_state['temp_zona2'] = val
         mqtt_publish_command('set_temp2', val)
 
@@ -225,16 +225,18 @@ def handle_web_command(data):
     emit('state_update', machine_state, broadcast=True)
 
 
+# ===== CONEXION MQTT =====
+try:
+    mqtt_client.connect(MQTT_BROKER, MQTT_PORT, 60)
+    mqtt_client.loop_start()
+    print('MQTT conectado a {}:{}'.format(MQTT_BROKER, MQTT_PORT))
+except Exception as e:
+    print('MQTT no disponible:', e)
+
+
 # ===== INICIO =====
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5050))
-    try:
-        mqtt_client.connect(MQTT_BROKER, MQTT_PORT, 60)
-        mqtt_client.loop_start()
-        print('MQTT conectado a {}:{}'.format(MQTT_BROKER, MQTT_PORT))
-    except Exception as e:
-        print('MQTT no disponible:', e)
-
     print('\n  Extrusora PET - Control Panel (MQTT)')
     print('  http://localhost:{}'.format(port))
     print('  Broker: {}:{}\n'.format(MQTT_BROKER, MQTT_PORT))

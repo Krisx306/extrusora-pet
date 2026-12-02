@@ -83,6 +83,15 @@ function updateOLED(viewId) {
       { text: 'RPM: ' + Math.round(state.rpm_actual || 0), cls: '' },
       { text: 'MOTOR: ' + (state.motor ? 'ON' : 'OFF'), cls: '' },
     ];
+  } else if (viewId === 'viewPID') {
+    lines = [
+      { text: 'CONTROL PID', cls: 'oled-title' },
+      { text: '----------------', cls: 'oled-separator' },
+      { text: 'PID1:' + Math.round(state.pid1 || 0) + '% PID2:' + Math.round(state.pid2 || 0) + '%', cls: '' },
+      { text: 'Kp:' + (state.pid_kp || 5.0).toFixed(1), cls: '' },
+      { text: 'Ki:' + (state.pid_ki || 0.15).toFixed(2), cls: '' },
+      { text: 'Kd:' + (state.pid_kd || 4.0).toFixed(1), cls: '' },
+    ];
   } else if (viewId === 'viewEstado') {
     lines = [
       { text: 'ESTADO SISTEMA', cls: 'oled-title' },
@@ -157,9 +166,23 @@ function updateUI(s) {
   document.getElementById('estT2').textContent = s.temp_actual2 + ' C';
   document.getElementById('estRPM').textContent = Math.round(s.rpm_actual);
 
+  document.getElementById('estPid1').textContent = Math.round(s.pid1 || 0) + '%';
+  document.getElementById('estPid2').textContent = Math.round(s.pid2 || 0) + '%';
+
   var estWifi = document.getElementById('estWifi');
   estWifi.textContent = s.wifi ? 'OK' : '--';
   estWifi.className = 'status-badge ' + (s.wifi ? 'badge-on' : 'badge-off');
+
+  // PID
+  var pid1 = Math.round(s.pid1 || 0);
+  var pid2 = Math.round(s.pid2 || 0);
+  document.getElementById('pidBar1').style.width = Math.min(pid1, 100) + '%';
+  document.getElementById('pidBar2').style.width = Math.min(pid2, 100) + '%';
+  document.getElementById('pidVal1').textContent = pid1 + '%';
+  document.getElementById('pidVal2').textContent = pid2 + '%';
+  document.getElementById('cfgPidKp').textContent = (s.pid_kp || 5.0).toFixed(1);
+  document.getElementById('cfgPidKi').textContent = (s.pid_ki || 0.15).toFixed(2);
+  document.getElementById('cfgPidKd').textContent = (s.pid_kd || 4.0).toFixed(1);
 
   // Header
   document.getElementById('statusDot').className = 'status-dot' + (s.wifi ? ' connected' : '');
@@ -199,8 +222,8 @@ document.getElementById('btnEmergency').addEventListener('click', function() {
   addLog('PARO DE EMERGENCIA', 'danger');
 });
 
-// Botones ajuste +/-
-document.querySelectorAll('.adj-btn').forEach(function(btn) {
+// Botones ajuste +/- (enteros)
+document.querySelectorAll('.adj-btn:not(.adj-pid)').forEach(function(btn) {
   btn.addEventListener('click', function() {
     var action = this.dataset.action;
     var step = parseInt(this.dataset.step);
@@ -209,11 +232,35 @@ document.querySelectorAll('.adj-btn').forEach(function(btn) {
     var newVal = current + step;
 
     if (action === 'set_temp_zona1' || action === 'set_temp_zona2') {
-      if (newVal < 50) newVal = 50;
+      if (newVal < 25) newVal = 25;
       if (newVal > 280) newVal = 280;
     } else if (action === 'set_velocidad') {
+      if (newVal < 30) newVal = 30;
+      if (newVal > 300) newVal = 300;
+    }
+
+    sendCommand(action, newVal);
+  });
+});
+
+// Botones ajuste PID (decimales)
+document.querySelectorAll('.adj-pid').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    var action = this.dataset.action;
+    var step = parseFloat(this.dataset.step);
+    var currentEl = this.parentElement.querySelector('.adj-value');
+    var current = parseFloat(currentEl.textContent);
+    var newVal = Math.round((current + step) * 100) / 100;
+
+    if (action === 'set_pid_kp') {
       if (newVal < 0) newVal = 0;
-      if (newVal > 100) newVal = 100;
+      if (newVal > 50) newVal = 50;
+    } else if (action === 'set_pid_ki') {
+      if (newVal < 0) newVal = 0;
+      if (newVal > 10) newVal = 10;
+    } else if (action === 'set_pid_kd') {
+      if (newVal < 0) newVal = 0;
+      if (newVal > 50) newVal = 50;
     }
 
     sendCommand(action, newVal);

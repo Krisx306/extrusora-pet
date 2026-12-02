@@ -224,6 +224,25 @@ body {
 .badge-on { background: var(--success-dim); color: var(--success); }
 .badge-off { background: rgba(255,255,255,0.05); color: var(--text-muted); }
 
+/* PID Output Bars */
+.pid-output-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+.pid-output-block {
+  background: var(--bg); border: 1px solid var(--border);
+  border-radius: 8px; padding: 12px; text-align: center;
+}
+.pid-output-label { display: block; font-size: 11px; color: var(--text-muted); margin-bottom: 8px; }
+.pid-bar-track {
+  width: 100%; height: 18px; background: rgba(255,255,255,0.05);
+  border-radius: 9px; overflow: hidden; margin-bottom: 6px;
+}
+.pid-bar-fill {
+  height: 100%; border-radius: 9px;
+  transition: width 0.4s ease;
+}
+.pid-bar-z1 { background: linear-gradient(90deg, var(--warning), var(--danger)); }
+.pid-bar-z2 { background: linear-gradient(90deg, #f97316, #dc2626); }
+.pid-output-value { font-size: 20px; font-weight: 700; font-family: monospace; }
+
 /* Chart */
 .chart-section {
   background: var(--bg-card); border: 1px solid var(--border);
