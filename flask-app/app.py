@@ -110,6 +110,12 @@ def on_message(client, userdata, msg):
                 machine_state['estado_motor'] = str(data['estado_motor'])
             if 'sentido' in data:
                 machine_state['sentido'] = int(data['sentido'])
+            if 'pid_kp' in data:
+                machine_state['pid_kp'] = round(float(data['pid_kp']), 2)
+            if 'pid_ki' in data:
+                machine_state['pid_ki'] = round(float(data['pid_ki']), 2)
+            if 'pid_kd' in data:
+                machine_state['pid_kd'] = round(float(data['pid_kd']), 2)
             if 'alarma1' in data:
                 machine_state['alarma1'] = bool(data['alarma1'])
             if 'alarma2' in data:
