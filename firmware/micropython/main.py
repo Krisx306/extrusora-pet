@@ -16,10 +16,19 @@ ARCHIVO_CONFIG = "filarpet.cfg"
 
 TEMP_MAX_SEGURIDAD = 300
 
+# Interlock Cold Start Prevention: el motor no arranca si el PET esta frio
+# o si algun termopar falla. Poner INTERLOCK_ARRANQUE = False SOLO para
+# pruebas en banco sin material.
+INTERLOCK_ARRANQUE = True
+TEMP_MIN_ARRANQUE = 200
+
 PASO_TEMPERATURA = 5
 PASO_VELOCIDAD = 10
 
 PID_PERIODO_MS = 2000
+
+# DM542 en paso completo: 200 pulsos = 1 vuelta (RPM = Hz * 60 / 200)
+PASOS_POR_REV = 200
 
 FRECUENCIA_MIN = 30
 FRECUENCIA_MAX = 300
@@ -32,8 +41,12 @@ TIEMPO_RAMP = 100
 # 2. CONFIGURACION WIFI Y MQTT
 # ============================================================
 
-WIFI_SSID = "Juancho"
-WIFI_PASSWORD = "Mile0801"
+# Credenciales en wifi_config.py (fuera de GitHub). Ver wifi_config.example.py
+try:
+    from wifi_config import WIFI_SSID, WIFI_PASSWORD
+except ImportError:
+    WIFI_SSID = "TU_RED"
+    WIFI_PASSWORD = "TU_CLAVE"
 
 MQTT_BROKER = "broker.hivemq.com"
 MQTT_PORT = 1883
@@ -186,8 +199,19 @@ pid2_inicio_periodo = 0
 # ============================================================
 
 
+lcd_ok = True
+
+
 def lcd_exp(data):
-    i2c.writeto(LCD_ADDR, bytes([data]))
+    global lcd_ok
+    if not lcd_ok:
+        return
+    try:
+        i2c.writeto(LCD_ADDR, bytes([data]))
+    except OSError:
+        # LCD no conectada o sin alimentacion: el sistema sigue sin pantalla
+        lcd_ok = False
+        print("LCD no detectada (I2C 0x27): continuo sin pantalla")
 
 
 def lcd_pulse(data):
@@ -486,11 +510,25 @@ def detener_pwm():
 # ============================================================
 
 
+def arranque_permitido():
+    """Cold Start Prevention."""
+    if not INTERLOCK_ARRANQUE:
+        return True
+    if temp1 is None or temp2 is None:
+        return False
+    return temp1 >= TEMP_MIN_ARRANQUE and temp2 >= TEMP_MIN_ARRANQUE
+
+
 def solicitar_encendido():
     global motor_encendido, estado_motor
     global tiempo_motor, frecuencia_actual
 
     if estado_motor == "APAGADO":
+        if not arranque_permitido():
+            print("Arranque BLOQUEADO: PET frio o termopar con falla")
+            lcd_mostrar("ARRANQUE BLOQ.", "Material frio")
+            time.sleep_ms(1200)
+            return
         motor_encendido = True
         frecuencia_actual = FRECUENCIA_ARRANQUE
         dire.value(motor_sentido)
@@ -696,11 +734,15 @@ def mostrar_estado():
     )
 
 
+def hz_a_rpm(hz):
+    return int(hz * 60 / PASOS_POR_REV)
+
+
 def mostrar_motor():
     sentido_txt = "DER" if motor_sentido == 0 else "IZQ"
     lcd_mostrar(
         "Motor:" + estado_motor,
-        str(frecuencia_objetivo) + "Hz " + sentido_txt
+        "RPM:" + str(rpm_actual) + " SP" + str(hz_a_rpm(frecuencia_objetivo)) + " " + sentido_txt
     )
 
 
@@ -819,7 +861,7 @@ def mostrar_edicion():
     elif pantalla == "EDIT_Z2":
         lcd_mostrar("Temperatura Z2", str(valor_edicion) + " C")
     elif pantalla == "EDIT_VEL":
-        lcd_mostrar("Velocidad motor", str(valor_edicion) + " Hz")
+        lcd_mostrar("Velocidad motor", str(hz_a_rpm(valor_edicion)) + " RPM")
     elif pantalla == "EDIT_KP":
         lcd_mostrar("PID Kp", str(valor_edicion_f))
     elif pantalla == "EDIT_KI":
@@ -1029,6 +1071,7 @@ def publicar_estado():
             "pid_kp": pid_kp,
             "pid_ki": pid_ki,
             "pid_kd": pid_kd,
+            "arranque_ok": arranque_permitido(),
         })
         mqtt_client.publish(TOPIC_ESTADO, payload)
     except:
@@ -1166,16 +1209,27 @@ while True:
         ultima_lectura = ahora
         leer_temperaturas()
         actualizar_control()
+        # Interlock en marcha: falla de termopar -> detener motor
+        if INTERLOCK_ARRANQUE and motor_encendido and (temp1 is None or temp2 is None):
+            print("Termopar con falla: parando motor")
+            solicitar_apagado()
 
     if time.ticks_diff(ahora, ultima_rpm) >= 1000:
         ultima_rpm = ahora
         actualizar_rpm()
 
+    # Comandos MQTT: revisar en cada vuelta para no perder mensajes seguidos
+    if mqtt_ok:
+        try:
+            mqtt_client.check_msg()
+        except:
+            mqtt_ok = False
+            print("MQTT desconectado")
+
     if time.ticks_diff(ahora, ultimo_mqtt) >= INTERVALO_MQTT:
         ultimo_mqtt = ahora
         if mqtt_ok:
             try:
-                mqtt_client.check_msg()
                 publicar_sensores()
                 publicar_estado()
             except:
@@ -1183,10 +1237,22 @@ while True:
                 print("MQTT desconectado")
                 gc.collect()
 
-    if not mqtt_ok and wifi_ok:
+    if not mqtt_ok:
         if time.ticks_diff(ahora, ultimo_reconectar) >= 15000:
             ultimo_reconectar = ahora
-            reconectar_mqtt()
+            try:
+                import network
+                wlan = network.WLAN(network.STA_IF)
+                if not wlan.isconnected():
+                    wifi_ok = False
+                    print("WiFi caido: reconectando", WIFI_SSID)
+                    conectar_wifi()
+                else:
+                    wifi_ok = True
+            except Exception as e:
+                print("WiFi error:", e)
+            if wifi_ok:
+                conectar_mqtt() if mqtt_client is None else reconectar_mqtt()
 
     if time.ticks_diff(ahora, ultima_pantalla) >= 500:
         ultima_pantalla = ahora

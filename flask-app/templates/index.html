@@ -100,7 +100,7 @@
               <text class="m-label" x="36" y="108">M-201 &middot; Motor</text>
               <text class="m-val" id="mimRpm" x="36" y="146">0</text>
               <text class="m-unit" x="86" y="146">RPM</text>
-              <text class="m-small" id="mimHz" x="36" y="164">0 Hz</text>
+              <text class="m-small" id="mimHz" x="36" y="164">SP -- RPM</text>
               <rect class="m-metal" x="144" y="121" width="64" height="20"/>
 
               <!-- Tolva -->
@@ -169,7 +169,7 @@
               <span class="chip chip-off" id="ovMotorChip">APAGADO</span>
             </header>
             <div class="tag-main"><span class="pv" id="ovRpm">0</span><span class="unit">RPM</span></div>
-            <div class="tag-sub"><span>FREC <b id="ovHz">0</b> Hz</span><span>OBJ <b id="ovHzSp">--</b> Hz</span></div>
+            <div class="tag-sub"><span>TE&Oacute;RICA <b id="ovHz">0</b> RPM</span><span>CONSIGNA <b id="ovHzSp">--</b> RPM</span></div>
           </article>
         </div>
 
@@ -268,16 +268,16 @@
           <div class="panel-body">
             <div class="readout-row three">
               <div class="readout">
-                <span class="r-label">Velocidad medida</span>
+                <span class="r-label">Velocidad del motor (medida)</span>
                 <span class="r-val"><span id="motRPM">0</span><small>RPM</small></span>
               </div>
               <div class="readout sp">
-                <span class="r-label">Frecuencia objetivo</span>
-                <span class="r-val"><span id="motVelocidad">--</span><small>Hz</small></span>
+                <span class="r-label">Consigna de velocidad</span>
+                <span class="r-val"><span id="motVelocidad">--</span><small>RPM</small></span>
               </div>
               <div class="readout">
-                <span class="r-label">Frecuencia actual</span>
-                <span class="r-val"><span id="motFrec">0</span><small>Hz</small></span>
+                <span class="r-label">Velocidad te&oacute;rica (rampa)</span>
+                <span class="r-val"><span id="motFrec">0</span><small>RPM</small></span>
               </div>
             </div>
             <div class="motor-state">Estado: <b id="motEstado">--</b></div>
@@ -371,11 +371,11 @@
             </div>
           </div>
           <div class="config-block">
-            <label class="config-label">SP Velocidad motor (Hz, m&iacute;n 30)</label>
+            <label class="config-label">Velocidad del motor (RPM, 9 a 90)</label>
             <div class="config-adjuster">
-              <button class="adj-btn" data-action="set_velocidad" data-step="-10" type="button" aria-label="Disminuir velocidad">&minus;</button>
+              <button class="adj-btn" data-action="set_velocidad" data-step="-3" type="button" aria-label="Disminuir velocidad">&minus;</button>
               <span class="adj-value" id="cfgVelocidad">--</span>
-              <button class="adj-btn" data-action="set_velocidad" data-step="10" type="button" aria-label="Aumentar velocidad">+</button>
+              <button class="adj-btn" data-action="set_velocidad" data-step="3" type="button" aria-label="Aumentar velocidad">+</button>
             </div>
           </div>
         </div>

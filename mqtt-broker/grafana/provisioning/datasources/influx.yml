@@ -1,0 +1,14 @@
+apiVersion: 1
+datasources:
+  - name: InfluxDB-FilaRPET
+    uid: filarpet-influx
+    type: influxdb
+    access: proxy
+    url: http://influxdb:8086
+    isDefault: true
+    jsonData:
+      version: Flux
+      organization: extrusora
+      defaultBucket: sensores
+    secureJsonData:
+      token: token-extrusora-pet-2026

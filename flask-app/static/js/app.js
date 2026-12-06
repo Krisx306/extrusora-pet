@@ -76,7 +76,7 @@ function updateOLED(viewId) {
       { text: '----------------', cls: 'oled-separator' },
       { text: 'T1: ' + state.temp_zona1 + ' C', cls: '' },
       { text: 'T2: ' + state.temp_zona2 + ' C', cls: '' },
-      { text: 'VEL: ' + state.velocidad_motor + ' Hz', cls: '' },
+      { text: 'SP: ' + hzToRpm(state.velocidad_motor) + ' RPM', cls: '' },
     ];
   } else if (viewId === 'viewCalentamiento') {
     lines = [
@@ -89,8 +89,8 @@ function updateOLED(viewId) {
     lines = [
       { text: 'MOTOR', cls: 'oled-title' },
       { text: '----------------', cls: 'oled-separator' },
-      { text: 'FREC: ' + state.velocidad_motor + ' Hz', cls: '' },
       { text: 'RPM: ' + Math.round(state.rpm_actual || 0), cls: '' },
+      { text: 'SP: ' + hzToRpm(state.velocidad_motor) + ' RPM', cls: '' },
       { text: 'MOTOR: ' + (state.motor ? 'ON' : 'OFF'), cls: '' },
     ];
   } else if (viewId === 'viewPID') {
@@ -165,7 +165,7 @@ function updateUI(s) {
   // Setpoints
   setText('cfgTempZona1', s.temp_zona1);
   setText('cfgTempZona2', s.temp_zona2);
-  setText('cfgVelocidad', s.velocidad_motor);
+  setText('cfgVelocidad', hzToRpm(s.velocidad_motor));
 
   // Proceso - esquema
   setText('mimT1', fmt1(s.temp_actual1));
@@ -175,7 +175,7 @@ function updateUI(s) {
   setText('mimOut1', 'SAL ' + pid1 + ' %');
   setText('mimOut2', 'SAL ' + pid2 + ' %');
   setText('mimRpm', Math.round(s.rpm_actual || 0));
-  setText('mimHz', (s.frecuencia || 0) + ' Hz');
+  setText('mimHz', 'SP ' + hzToRpm(s.velocidad_motor) + ' RPM');
   setBand('mimBand1', s.calentamiento1, pid1);
   setBand('mimBand2', s.calentamiento2, pid2);
   document.getElementById('mimic').classList.toggle('running', !!s.motor);
@@ -190,8 +190,8 @@ function updateUI(s) {
   document.getElementById('ovBar1').style.width = Math.min(pid1, 100) + '%';
   document.getElementById('ovBar2').style.width = Math.min(pid2, 100) + '%';
   setText('ovRpm', Math.round(s.rpm_actual || 0));
-  setText('ovHz', s.frecuencia || 0);
-  setText('ovHzSp', s.velocidad_motor);
+  setText('ovHz', hzToRpm(s.frecuencia));
+  setText('ovHzSp', hzToRpm(s.velocidad_motor));
   var motChip = document.getElementById('ovMotorChip');
   motChip.textContent = s.motor ? 'EN MARCHA' : 'APAGADO';
   motChip.className = 'chip ' + (s.motor ? 'chip-ok' : 'chip-off');
@@ -214,9 +214,9 @@ function updateUI(s) {
   setText('cal2Label', s.calentamiento2 ? 'ZONA 2 - PULSAR PARA PARAR' : 'ZONA 2 - PULSAR PARA INICIAR');
 
   // Motor
-  setText('motVelocidad', s.velocidad_motor);
+  setText('motVelocidad', hzToRpm(s.velocidad_motor));
   setText('motRPM', Math.round(s.rpm_actual || 0));
-  setText('motFrec', s.frecuencia || 0);
+  setText('motFrec', hzToRpm(s.frecuencia));
   setText('motEstado', s.estado_motor || '--');
   var btnMot = document.getElementById('btnMotor');
   btnMot.classList.toggle('on', s.motor);
@@ -296,6 +296,11 @@ document.getElementById('btnEmergency').addEventListener('click', function() {
   addLog('PARO DE EMERGENCIA', 'danger');
 });
 
+// Conversion DM542 en paso completo: 200 pulsos = 1 vuelta
+var PASOS_POR_REV = 200;
+function hzToRpm(hz) { return Math.round((hz || 0) * 60 / PASOS_POR_REV * 10) / 10; }
+function rpmToHz(rpm) { return Math.round(rpm * PASOS_POR_REV / 60); }
+
 // Ajustes enteros (temperatura y velocidad)
 document.querySelectorAll('.adj-btn:not(.adj-pid)').forEach(function(btn) {
   btn.addEventListener('click', function() {
@@ -309,8 +314,9 @@ document.querySelectorAll('.adj-btn:not(.adj-pid)').forEach(function(btn) {
       if (newVal < 25) newVal = 25;
       if (newVal > 280) newVal = 280;
     } else if (action === 'set_velocidad') {
-      if (newVal < 30) newVal = 30;
-      if (newVal > 300) newVal = 300;
+      if (newVal < 9) newVal = 9;
+      if (newVal > 90) newVal = 90;
+      newVal = rpmToHz(newVal);
     }
 
     sendCommand(action, newVal);

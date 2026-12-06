@@ -2,3 +2,4 @@
 __pycache__/
 *.pyc
 .claude/
+firmware/micropython/wifi_config.py
