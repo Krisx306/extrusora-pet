@@ -29,34 +29,25 @@
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "fixed"
+            "mode": "thresholds"
           },
-          "mappings": [
-            {
-              "options": {
-                "0": {
-                  "color": "semi-dark-red",
-                  "index": 1,
-                  "text": "Apagada"
-                },
-                "1": {
-                  "color": "semi-dark-green",
-                  "index": 0,
-                  "text": "Encendida"
-                }
-              },
-              "type": "value"
-            }
-          ],
+          "unit": "celsius",
+          "decimals": 1,
+          "mappings": [],
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "green"
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 60
               },
               {
                 "color": "red",
-                "value": 80
+                "value": 200
               }
             ]
           }
@@ -88,11 +79,11 @@
       },
       "targets": [
         {
-          "query": "from(bucket: \"sensores\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"filarpet\")\n  |> filter(fn: (r) => r._field == \"cal1\")\n  |> group()\n  |> sort(columns: [\"_time\"])\n  |> last()",
+          "query": "from(bucket: \"sensores\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"filarpet\")\n  |> filter(fn: (r) => r._field == \"temp1\")\n  |> group()\n  |> sort(columns: [\"_time\"])\n  |> last()",
           "refId": "A"
         }
       ],
-      "title": "Calefaccion Zona 1 (Canon)",
+      "title": "Temperatura Zona 1 (Canon)",
       "type": "stat"
     },
     {
@@ -103,34 +94,25 @@
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "fixed"
+            "mode": "thresholds"
           },
-          "mappings": [
-            {
-              "options": {
-                "0": {
-                  "color": "semi-dark-red",
-                  "index": 1,
-                  "text": "Apagada"
-                },
-                "1": {
-                  "color": "semi-dark-green",
-                  "index": 0,
-                  "text": "Encendida"
-                }
-              },
-              "type": "value"
-            }
-          ],
+          "unit": "celsius",
+          "decimals": 1,
+          "mappings": [],
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "green"
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 60
               },
               {
                 "color": "red",
-                "value": 80
+                "value": 200
               }
             ]
           }
@@ -162,11 +144,11 @@
       },
       "targets": [
         {
-          "query": "from(bucket: \"sensores\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"filarpet\")\n  |> filter(fn: (r) => r._field == \"cal2\")\n  |> group()\n  |> sort(columns: [\"_time\"])\n  |> last()",
+          "query": "from(bucket: \"sensores\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"filarpet\")\n  |> filter(fn: (r) => r._field == \"temp2\")\n  |> group()\n  |> sort(columns: [\"_time\"])\n  |> last()",
           "refId": "A"
         }
       ],
-      "title": "Calefaccion Zona 2 (Boquilla)",
+      "title": "Temperatura Zona 2 (Boquilla)",
       "type": "stat"
     },
     {
@@ -272,7 +254,7 @@
               }
             ]
           },
-          "unit": "rpm"
+          "unit": "rotrpm"
         },
         "overrides": []
       },
@@ -775,5 +757,6 @@
   "timezone": "browser",
   "title": "FilarPET - Monitoreo de Extrusora",
   "uid": "fg3nvfc69vc3ka",
-  "version": 1
+  "version": 1,
+  "refresh": "5s"
 }

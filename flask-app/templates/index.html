@@ -355,20 +355,20 @@
 
         <div class="stepper-grid">
           <div class="config-block">
-            <label class="config-label">SP Temperatura zona 1 (&deg;C)</label>
-            <div class="config-adjuster">
-              <button class="adj-btn" data-action="set_temp_zona1" data-step="-5" type="button" aria-label="Disminuir temperatura zona 1">&minus;</button>
-              <span class="adj-value" id="cfgTempZona1">--</span>
-              <button class="adj-btn" data-action="set_temp_zona1" data-step="5" type="button" aria-label="Aumentar temperatura zona 1">+</button>
-            </div>
+            <label class="config-label" for="sldTemp1">SP Temperatura zona 1 (&deg;C)</label>
+            <div class="sp-value"><span class="adj-value" id="cfgTempZona1">--</span> &deg;C</div>
+            <input class="sp-slider" id="sldTemp1" data-action="set_temp_zona1" data-zona="1" type="range" min="25" max="250" step="5" value="25" disabled>
+            <div class="sp-scale"><span>25 &deg;C</span><span>250 &deg;C</span></div>
+            <div class="sp-estado" id="spEstado1" role="status">Se guarda solo al dejarlo quieto</div>
+            <div class="sp-actual">Lectura actual <b id="spActual1">--</b> &deg;C</div>
           </div>
           <div class="config-block">
-            <label class="config-label">SP Temperatura zona 2 (&deg;C)</label>
-            <div class="config-adjuster">
-              <button class="adj-btn" data-action="set_temp_zona2" data-step="-5" type="button" aria-label="Disminuir temperatura zona 2">&minus;</button>
-              <span class="adj-value" id="cfgTempZona2">--</span>
-              <button class="adj-btn" data-action="set_temp_zona2" data-step="5" type="button" aria-label="Aumentar temperatura zona 2">+</button>
-            </div>
+            <label class="config-label" for="sldTemp2">SP Temperatura zona 2 (&deg;C)</label>
+            <div class="sp-value"><span class="adj-value" id="cfgTempZona2">--</span> &deg;C</div>
+            <input class="sp-slider" id="sldTemp2" data-action="set_temp_zona2" data-zona="2" type="range" min="25" max="250" step="5" value="25" disabled>
+            <div class="sp-scale"><span>25 &deg;C</span><span>250 &deg;C</span></div>
+            <div class="sp-estado" id="spEstado2" role="status">Se guarda solo al dejarlo quieto</div>
+            <div class="sp-actual">Lectura actual <b id="spActual2">--</b> &deg;C</div>
           </div>
           <div class="config-block">
             <label class="config-label">Velocidad del motor (RPM, 9 a 90)</label>

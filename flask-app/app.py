@@ -96,14 +96,14 @@ def on_message(client, userdata, msg):
         elif msg.topic == TOPIC_ESTADO:
             if 'motor' in data:
                 machine_state['motor'] = bool(data['motor'])
-            if 'cal1' in data:
-                machine_state['calentamiento1'] = bool(data['cal1'])
-            if 'cal2' in data:
-                machine_state['calentamiento2'] = bool(data['cal2'])
+            # El boton de zona representa "zona activada", no el pulso instantaneo
+            # del rele (cal1/cal2), que esta en 0 cuando el PID no entrega potencia.
             if 'zona1' in data:
                 machine_state['zona1_activa'] = bool(data['zona1'])
+                machine_state['calentamiento1'] = bool(data['zona1'])
             if 'zona2' in data:
                 machine_state['zona2_activa'] = bool(data['zona2'])
+                machine_state['calentamiento2'] = bool(data['zona2'])
             if 'velocidad' in data:
                 machine_state['velocidad_motor'] = int(data['velocidad'])
             if 'estado_motor' in data:
@@ -193,12 +193,12 @@ def handle_web_command(data):
         mqtt_publish_command('set_motor', machine_state['motor'])
 
     elif action == 'set_temp_zona1':
-        val = max(25, min(280, int(data.get('value', 180))))
+        val = max(25, min(250, int(data.get('value', 180))))
         machine_state['temp_zona1'] = val
         mqtt_publish_command('set_temp1', val)
 
     elif action == 'set_temp_zona2':
-        val = max(25, min(280, int(data.get('value', 190))))
+        val = max(25, min(250, int(data.get('value', 190))))
         machine_state['temp_zona2'] = val
         mqtt_publish_command('set_temp2', val)
 

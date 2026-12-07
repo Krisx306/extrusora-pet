@@ -27,6 +27,11 @@ PASO_VELOCIDAD = 10
 
 PID_PERIODO_MS = 2000
 
+# Proteccion contra termopar suelto o resistencia sin respuesta: con la zona
+# al 100 %, la temperatura debe subir PROT_SUBIDA_MIN grados cada PROT_TIEMPO_MS.
+PROT_TIEMPO_MS = 90000
+PROT_SUBIDA_MIN = 5
+
 # DM542 en paso completo: 200 pulsos = 1 vuelta (RPM = Hz * 60 / 200)
 PASOS_POR_REV = 200
 
@@ -381,6 +386,27 @@ def aplicar_salidas():
     rele2.value(1 if salida2 else 0)
 
 
+def apagar_calefaccion():
+    # Solo los pines: salida1/salida2 se conservan para reportarlas por MQTT
+    rele1.value(0)
+    rele2.value(0)
+
+
+prot_ref = [None, None]  # (tiempo, temperatura) de referencia por zona
+
+
+def sin_respuesta_termica(zona, temperatura, salida):
+    if salida < 100:
+        prot_ref[zona] = None
+        return False
+    ahora = time.ticks_ms()
+    ref = prot_ref[zona]
+    if ref is None or temperatura - ref[1] >= PROT_SUBIDA_MIN:
+        prot_ref[zona] = (ahora, temperatura)
+        return False
+    return time.ticks_diff(ahora, ref[0]) >= PROT_TIEMPO_MS
+
+
 def actualizar_control():
     global salida1, salida2
     global zona1_activa, zona2_activa
@@ -393,7 +419,7 @@ def actualizar_control():
         pid1_salida = 0.0
         pid1_integral = 0.0
         pid1_error_ant = 0.0
-        alarma1 = False
+        prot_ref[0] = None
     elif temp1 is None or temp1 >= TEMP_MAX_SEGURIDAD:
         pid1_salida = 0.0
         pid1_integral = 0.0
@@ -401,16 +427,22 @@ def actualizar_control():
         zona1_activa = False
         alarma1 = True
     else:
+        alarma1 = False
         pid1_salida, pid1_integral, pid1_error_ant = calcular_pid(
             temp1, temp_obj1, pid1_integral, pid1_error_ant
         )
+        if sin_respuesta_termica(0, temp1, pid1_salida):
+            print("ZONA 1: la temperatura no sube, calefaccion cortada")
+            pid1_salida = 0.0
+            zona1_activa = False
+            alarma1 = True
 
     # --- ZONA 2 ---
     if not zona2_activa:
         pid2_salida = 0.0
         pid2_integral = 0.0
         pid2_error_ant = 0.0
-        alarma2 = False
+        prot_ref[1] = None
     elif temp2 is None or temp2 >= TEMP_MAX_SEGURIDAD:
         pid2_salida = 0.0
         pid2_integral = 0.0
@@ -418,9 +450,15 @@ def actualizar_control():
         zona2_activa = False
         alarma2 = True
     else:
+        alarma2 = False
         pid2_salida, pid2_integral, pid2_error_ant = calcular_pid(
             temp2, temp_obj2, pid2_integral, pid2_error_ant
         )
+        if sin_respuesta_termica(1, temp2, pid2_salida):
+            print("ZONA 2: la temperatura no sube, calefaccion cortada")
+            pid2_salida = 0.0
+            zona2_activa = False
+            alarma2 = True
 
 
 def actualizar_pwm_reles():
@@ -1162,105 +1200,114 @@ ultima_rpm = time.ticks_ms()
 ultimo_mqtt = time.ticks_ms()
 ultimo_reconectar = time.ticks_ms()
 
-while True:
+try:
+    while True:
 
-    ahora = time.ticks_ms()
+        ahora = time.ticks_ms()
 
-    actualizar_motor()
+        actualizar_motor()
 
-    cambio = leer_encoder()
+        cambio = leer_encoder()
 
-    if cambio != 0:
-        if pantalla == "MENU":
-            menu_pos += cambio
-            menu_pos %= len(opciones)
-            mostrar_menu()
-        elif pantalla.startswith("EDIT"):
-            modificar_edicion(cambio)
-            mostrar_edicion()
+        if cambio != 0:
+            if pantalla == "MENU":
+                menu_pos += cambio
+                menu_pos %= len(opciones)
+                mostrar_menu()
+            elif pantalla.startswith("EDIT"):
+                modificar_edicion(cambio)
+                mostrar_edicion()
 
-    leer_boton()
+        leer_boton()
 
-    if evento_largo:
-        if pantalla != "MENU":
-            pantalla = "MENU"
-            mostrar_menu()
-    elif evento_corto:
-        if pantalla == "MENU":
-            entrar_opcion()
+        if evento_largo:
+            if pantalla != "MENU":
+                pantalla = "MENU"
+                mostrar_menu()
+        elif evento_corto:
+            if pantalla == "MENU":
+                entrar_opcion()
+                if pantalla == "TEMP":
+                    mostrar_temperaturas()
+                elif pantalla == "ESTADO":
+                    mostrar_estado()
+                elif pantalla.startswith("EDIT"):
+                    mostrar_edicion()
+                else:
+                    mostrar_menu()
+            elif pantalla.startswith("EDIT"):
+                confirmar_edicion()
+                mostrar_menu()
+            elif pantalla == "TEMP" or pantalla == "ESTADO":
+                pantalla = "MENU"
+                mostrar_menu()
+
+        actualizar_pwm_reles()
+
+        if time.ticks_diff(ahora, ultima_lectura) >= 1000:
+            ultima_lectura = ahora
+            leer_temperaturas()
+            actualizar_control()
+            # Interlock en marcha: falla de termopar -> detener motor
+            if INTERLOCK_ARRANQUE and motor_encendido and (temp1 is None or temp2 is None):
+                print("Termopar con falla: parando motor")
+                solicitar_apagado()
+
+        if time.ticks_diff(ahora, ultima_rpm) >= 1000:
+            ultima_rpm = ahora
+            actualizar_rpm()
+
+        # Comandos MQTT: revisar en cada vuelta para no perder mensajes seguidos
+        if mqtt_ok:
+            try:
+                mqtt_client.check_msg()
+            except:
+                mqtt_ok = False
+                print("MQTT desconectado")
+
+        if time.ticks_diff(ahora, ultimo_mqtt) >= INTERVALO_MQTT:
+            ultimo_mqtt = ahora
+            if mqtt_ok:
+                apagar_calefaccion()
+                try:
+                    publicar_sensores()
+                    publicar_estado()
+                except:
+                    mqtt_ok = False
+                    print("MQTT desconectado")
+                    gc.collect()
+
+        if not mqtt_ok:
+            if time.ticks_diff(ahora, ultimo_reconectar) >= 15000:
+                ultimo_reconectar = ahora
+                apagar_calefaccion()
+                try:
+                    import network
+                    wlan = network.WLAN(network.STA_IF)
+                    if not wlan.isconnected():
+                        wifi_ok = False
+                        print("WiFi caido: reconectando", WIFI_SSID)
+                        conectar_wifi()
+                    else:
+                        wifi_ok = True
+                except Exception as e:
+                    print("WiFi error:", e)
+                if wifi_ok:
+                    conectar_mqtt() if mqtt_client is None else reconectar_mqtt()
+
+        if time.ticks_diff(ahora, ultima_pantalla) >= 500:
+            ultima_pantalla = ahora
             if pantalla == "TEMP":
                 mostrar_temperaturas()
             elif pantalla == "ESTADO":
                 mostrar_estado()
-            elif pantalla.startswith("EDIT"):
-                mostrar_edicion()
-            else:
-                mostrar_menu()
-        elif pantalla.startswith("EDIT"):
-            confirmar_edicion()
-            mostrar_menu()
-        elif pantalla == "TEMP" or pantalla == "ESTADO":
-            pantalla = "MENU"
-            mostrar_menu()
+            elif pantalla == "MOTOR":
+                mostrar_motor()
 
-    actualizar_pwm_reles()
+        time.sleep_ms(5)
 
-    if time.ticks_diff(ahora, ultima_lectura) >= 1000:
-        ultima_lectura = ahora
-        leer_temperaturas()
-        actualizar_control()
-        # Interlock en marcha: falla de termopar -> detener motor
-        if INTERLOCK_ARRANQUE and motor_encendido and (temp1 is None or temp2 is None):
-            print("Termopar con falla: parando motor")
-            solicitar_apagado()
-
-    if time.ticks_diff(ahora, ultima_rpm) >= 1000:
-        ultima_rpm = ahora
-        actualizar_rpm()
-
-    # Comandos MQTT: revisar en cada vuelta para no perder mensajes seguidos
-    if mqtt_ok:
-        try:
-            mqtt_client.check_msg()
-        except:
-            mqtt_ok = False
-            print("MQTT desconectado")
-
-    if time.ticks_diff(ahora, ultimo_mqtt) >= INTERVALO_MQTT:
-        ultimo_mqtt = ahora
-        if mqtt_ok:
-            try:
-                publicar_sensores()
-                publicar_estado()
-            except:
-                mqtt_ok = False
-                print("MQTT desconectado")
-                gc.collect()
-
-    if not mqtt_ok:
-        if time.ticks_diff(ahora, ultimo_reconectar) >= 15000:
-            ultimo_reconectar = ahora
-            try:
-                import network
-                wlan = network.WLAN(network.STA_IF)
-                if not wlan.isconnected():
-                    wifi_ok = False
-                    print("WiFi caido: reconectando", WIFI_SSID)
-                    conectar_wifi()
-                else:
-                    wifi_ok = True
-            except Exception as e:
-                print("WiFi error:", e)
-            if wifi_ok:
-                conectar_mqtt() if mqtt_client is None else reconectar_mqtt()
-
-    if time.ticks_diff(ahora, ultima_pantalla) >= 500:
-        ultima_pantalla = ahora
-        if pantalla == "TEMP":
-            mostrar_temperaturas()
-        elif pantalla == "ESTADO":
-            mostrar_estado()
-        elif pantalla == "MOTOR":
-            mostrar_motor()
-
-    time.sleep_ms(5)
+finally:
+    apagar_calefaccion()
+    detener_pwm()
+    ena.value(ENA_DESHABILITAR)
+    print("Programa detenido: calefaccion y motor apagados")

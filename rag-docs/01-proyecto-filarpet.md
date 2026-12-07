@@ -41,7 +41,7 @@ Estado: pendiente de medición en la prueba integrada (ver documento 06).
 |---|---|---|---|
 | Temperatura zona 1 (cañón) | 0 a 300 (límite de seguridad 300) | °C | Termopar tipo K + MAX6675 |
 | Temperatura zona 2 (boquilla) | 0 a 300 | °C | Termopar tipo K + MAX6675 |
-| Setpoint de temperatura | desde 25 hasta 280 en la web; hasta 300 en firmware | °C | Encoder o web |
+| Setpoint de temperatura | desde 25 hasta 250 en la web; hasta 300 en firmware | °C | Encoder o web |
 | Salida PID por zona | 0 a 100 | % | Calculada por el ESP32-S3 |
 | Frecuencia de pulsos del motor | 30 a 300 | Hz | PWM hacia el driver DM542 |
 | Velocidad del motor | 9 a 90 (con 200 pasos por vuelta) | RPM | Conversión RPM = Hz × 60 / 200; medida con el sensor óptico |

@@ -163,8 +163,8 @@ function updateUI(s) {
   var pid2 = Math.round(s.pid2 || 0);
 
   // Setpoints
-  setText('cfgTempZona1', s.temp_zona1);
-  setText('cfgTempZona2', s.temp_zona2);
+  syncSlider(1, s.temp_zona1, s.temp_actual1);
+  syncSlider(2, s.temp_zona2, s.temp_actual2);
   setText('cfgVelocidad', hzToRpm(s.velocidad_motor));
 
   // Proceso - esquema
@@ -301,7 +301,42 @@ var PASOS_POR_REV = 200;
 function hzToRpm(hz) { return Math.round((hz || 0) * 60 / PASOS_POR_REV * 10) / 10; }
 function rpmToHz(rpm) { return Math.round(rpm * PASOS_POR_REV / 60); }
 
-// Ajustes enteros (temperatura y velocidad)
+// Setpoints de temperatura con deslizador y autoguardado: el numero sigue al
+// dedo y, cuando el control se queda quieto ESPERA_SP_MS, ese valor pasa a ser
+// el nuevo setpoint. "pendiente" evita que una lectura anterior del ESP32
+// devuelva el control a su posicion vieja.
+var ESPERA_SP_MS = 2000;
+var spPendiente = {};
+
+function syncSlider(zona, setpoint, actual) {
+  var sld = document.getElementById('sldTemp' + zona);
+  setText('spActual' + zona, Number(actual || 0).toFixed(1));
+  var p = spPendiente[zona];
+  if (p && (p.esperando || (setpoint !== p.valor && Date.now() < p.hasta))) return;
+  delete spPendiente[zona];
+  sld.disabled = false;
+  sld.value = setpoint;
+  setText('cfgTempZona' + zona, setpoint);
+}
+
+document.querySelectorAll('.sp-slider').forEach(function(sld) {
+  var zona = sld.dataset.zona;
+  var temporizador = null;
+  sld.addEventListener('input', function() {
+    var valor = parseInt(sld.value, 10);
+    clearTimeout(temporizador);
+    spPendiente[zona] = { esperando: true };
+    setText('cfgTempZona' + zona, valor);
+    setText('spEstado' + zona, 'Se guarda en ' + ESPERA_SP_MS / 1000 + ' s...');
+    temporizador = setTimeout(function() {
+      spPendiente[zona] = { valor: valor, hasta: Date.now() + 6000 };
+      sendCommand(sld.dataset.action, valor);
+      setText('spEstado' + zona, 'Guardado: ' + valor + ' \u00B0C');
+    }, ESPERA_SP_MS);
+  });
+});
+
+// Ajustes enteros (velocidad)
 document.querySelectorAll('.adj-btn:not(.adj-pid)').forEach(function(btn) {
   btn.addEventListener('click', function() {
     var action = this.dataset.action;
@@ -310,10 +345,7 @@ document.querySelectorAll('.adj-btn:not(.adj-pid)').forEach(function(btn) {
     if (isNaN(current)) return;
     var newVal = current + step;
 
-    if (action === 'set_temp_zona1' || action === 'set_temp_zona2') {
-      if (newVal < 25) newVal = 25;
-      if (newVal > 280) newVal = 280;
-    } else if (action === 'set_velocidad') {
+    if (action === 'set_velocidad') {
       if (newVal < 9) newVal = 9;
       if (newVal > 90) newVal = 90;
       newVal = rpmToHz(newVal);
