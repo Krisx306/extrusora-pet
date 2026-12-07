@@ -1,172 +1,78 @@
-# FilarPET - Escalabilidad y Costos
+# FilaRPET - Costos, escalabilidad, Canvas y sostenibilidad
 
-## Presupuesto de Componentes
+Los precios del prototipo provienen de la Tabla 2 del informe (COP, referencia de mercado colombiano 2026). Varios son estimados del equipo y deben confirmarse con cotización.
 
-### Hardware del Prototipo
+## Resumen de costos (respuesta directa)
+- Costo de implementar el prototipo (materiales, PCB y varios, con 20 % de contingencia): aproximadamente 974.000 COP. El subtotal sin contingencia es 812.000 COP.
+- Si además se cuenta la mano de obra de ingeniería (72 horas a 80.000 COP), el total es 1.694.000 COP.
+- Al preguntar cuánto cuesta implementar la solución, informar primero los 974.000 COP del prototipo y aclarar que con mano de obra son 1.694.000 COP.
 
-| Componente | Cantidad | Precio unitario (COP) | Total (COP) | Fuente |
-|---|---|---|---|---|
-| ESP32-S3 DevKit | 1 | 45.000 | 45.000 | MercadoLibre Colombia |
-| Termocupla tipo K + MAX6675 | 2 | 18.000 | 36.000 | MercadoLibre Colombia |
-| Sensor optico HC-020K | 1 | 12.000 | 12.000 | MercadoLibre Colombia |
-| Encoder rotativo HW-040 | 1 | 8.000 | 8.000 | MercadoLibre Colombia |
-| LCD 16x2 I2C (PCF8574) | 1 | 15.000 | 15.000 | MercadoLibre Colombia |
-| Driver DM542 | 1 | 85.000 | 85.000 | MercadoLibre Colombia |
-| Motor Nema 23 (2.5 A) | 1 | 120.000 | 120.000 | MercadoLibre Colombia |
-| Modulo rele 2 canales | 1 | 10.000 | 10.000 | MercadoLibre Colombia |
-| Resistencia de calefaccion 200W (x2) | 2 | 35.000 | 70.000 | MercadoLibre Colombia |
-| Optoacoplador PS2501-4 | 1 | 5.000 | 5.000 | MercadoLibre Colombia |
-| Transistor PN2222 | 2 | 1.000 | 2.000 | MercadoLibre Colombia |
-| Fuente 24V 10A | 1 | 55.000 | 55.000 | MercadoLibre Colombia |
-| Fuente 5V 2A (ESP32) | 1 | 15.000 | 15.000 | MercadoLibre Colombia |
-| Cables, conectores, protoboard | 1 | 25.000 | 25.000 | MercadoLibre Colombia |
-| Gabinete / caja metalica | 1 | 40.000 | 40.000 | Ferreteria local |
-| **Subtotal hardware** | | | **543.000** | |
-
-### Software y Servicios
-
-| Servicio | Costo mensual (COP) | Costo anual (COP) | Notas |
+## Presupuesto del prototipo (informe)
+| Componente | Cantidad | Precio unitario (COP) | Subtotal (COP) |
 |---|---|---|---|
-| Render (Flask app, plan gratuito) | 0 | 0 | Tier gratuito con cold start |
-| broker.hivemq.com (MQTT publico) | 0 | 0 | Sin autenticacion, gratuito |
-| Docker local (InfluxDB+Telegraf+Grafana+N8N+Flowise) | 0 | 0 | Ejecutado en PC local |
-| Internet (red WiFi del laboratorio) | 0 | 0 | Infraestructura existente |
-| **Subtotal software mensual** | **0** | **0** | |
+| ESP32-S3 DevKit | 1 | 90.000 | 90.000 |
+| MAX6675 con termopar tipo K | 2 | 30.000 | 60.000 |
+| Relé G5CLE-14-DC5, bobina 5 V (estimado) | 2 | 9.000 | 18.000 |
+| Fusible F1 y diodo D1 (estimado) | 1 | 5.000 | 5.000 |
+| Banda calefactora del cañón (24 V) | 1 | 70.000 | 70.000 |
+| Módulo regulador LM2596 (estimado) | 1 | 8.000 | 8.000 |
+| Driver DM542 (estimado) | 1 | 90.000 | 90.000 |
+| Motor Nema 23 bipolar | 1 | 150.000 | 150.000 |
+| LCD 16x2 con módulo I2C (estimado) | 1 | 18.000 | 18.000 |
+| Bornes TBLOCK de 2 vías (estimado) | 3 | 2.000 | 6.000 |
+| Sensor óptico FC-03 con disco ranurado | 1 | 10.000 | 10.000 |
+| Resistencia calefactora de boquilla (24 V) | 1 | 25.000 | 25.000 |
+| Encoder rotativo con pulsador | 1 | 12.000 | 12.000 |
+| Fuente conmutada 24 VDC (estimado) | 1 | 100.000 | 100.000 |
+| Componentes pasivos | - | 30.000 | 30.000 |
+| Fabricación de PCB (proveedor local) | 1 | 80.000 | 80.000 |
+| Transporte, empaques y varios | - | 40.000 | 40.000 |
+| **Subtotal** | | | **812.000** |
+| Contingencia (20 % del subtotal) | | | ~162.000 |
+| **Total estimado del prototipo** | | | **~974.000** |
+| Mano de obra de ingeniería (72 h x 80.000) | | | 720.000 |
 
-### Costo Total del Prototipo
-- **Hardware**: 543.000 COP (aproximadamente 130 USD a tasa de 4.200 COP/USD)
-- **Software**: 0 COP (todo gratuito/open source)
-- **Total**: 543.000 COP
+Total con mano de obra (suma de las dos cifras anteriores): 1.694.000 COP. Fuentes de precios por componente con fecha: pendiente de documentar con cotizaciones.
 
-## Calculo de Escalabilidad
+## Servicios de software
+Costo mensual de 0 COP en el prototipo: broker público HiveMQ (broker.hivemq.com), InfluxDB, Telegraf, Grafana, N8N y Flowise en Docker local, y Flask en un plan gratuito. El broker público no ofrece autenticación ni garantías de disponibilidad.
 
-### Escenario Actual (1 extrusora)
+## Escalabilidad con cálculos
+Supuestos tomados del firmware actual:
+- Telemetría: el ESP32-S3 publica cada 3 s dos mensajes JSON, `extrusora/sensores` (8 variables: temp1, temp2, temp_obj1, temp_obj2, rpm, frecuencia, pid1, pid2) y `extrusora/estado` (16 variables: motor, cal1, cal2, zona1, zona2, alarma1, alarma2, arranque_ok, velocidad, sentido, temp_obj1, temp_obj2, pid_kp, pid_ki, pid_kd, estado_motor).
+- Total: 24 mediciones cada 3 s por dispositivo.
+- Tamaño supuesto: 16 bytes por medición (valor usado como ejemplo en el enunciado; el tamaño real en InfluxDB debe medirse).
 
-| Parametro | Valor |
+| Cálculo por dispositivo | Resultado |
 |---|---|
-| Dispositivos ESP32 | 1 |
-| Variables por dispositivo | 7 (temp1, temp2, rpm, frecuencia, histeresis, temp_obj1, temp_obj2) |
-| Variables de estado | 12 (motor, cal1, cal2, zona1, zona2, velocidad, estado_motor, sentido, alarma1, alarma2, temp_obj1, temp_obj2) |
-| Frecuencia de muestreo | 1 publicacion cada 3 segundos |
-| Publicaciones por minuto | 20 (sensores) + 20 (estado) = 40 |
-| Publicaciones por dia | 57.600 |
-| Tamano promedio por mensaje JSON | 120 bytes |
-| Volumen diario | 57.600 x 120 = 6.912.000 bytes = 6,6 MB |
-| Volumen mensual (30 dias) | 198 MB |
-| Retencion de datos | 30 dias en InfluxDB |
+| Ciclos de publicación por día | 86.400 / 3 = 28.800 |
+| Mediciones por día | 28.800 x 24 = 691.200 |
+| Volumen diario | 691.200 x 16 B = 11,06 MB |
+| Volumen en 30 días (retención) | 331,8 MB |
 
-### Escenario Escalado (10 extrusoras)
+| Dispositivos | Mediciones por día | MB por día | MB en 30 días |
+|---|---|---|---|
+| 1 | 691.200 | 11,06 | 331,8 |
+| 10 | 6.912.000 | 110,6 | 3.318 (3,3 GB) |
+| 50 | 34.560.000 | 553,0 | 16.589 (16,6 GB) |
+| 100 | 69.120.000 | 1.106 | 33.178 (33,2 GB) |
 
-| Parametro | Valor |
-|---|---|
-| Dispositivos ESP32 | 10 |
-| Variables totales | 19 x 10 = 190 |
-| Publicaciones por dia | 57.600 x 10 = 576.000 |
-| Tamano por mensaje | 120 bytes |
-| Volumen diario | 576.000 x 120 = 69.120.000 bytes = 65,9 MB |
-| Volumen mensual | 1,98 GB |
-| Volumen anual (sin compresion) | 23,7 GB |
-
-### Escenario Escalado (50 extrusoras)
-
-| Parametro | Valor |
-|---|---|
-| Dispositivos ESP32 | 50 |
-| Publicaciones por dia | 57.600 x 50 = 2.880.000 |
-| Volumen diario | 2.880.000 x 120 = 345.600.000 bytes = 329,6 MB |
-| Volumen mensual | 9,89 GB |
-| Volumen anual | 118,6 GB |
-
-### Recursos de Infraestructura para Escalar
-
-| Escala | MQTT Broker | Base de datos | Servidor web | Costo mensual estimado (COP) |
-|---|---|---|---|---|
-| 1 extrusora | HiveMQ publico (gratis) | Docker local | Render gratis | 0 |
-| 10 extrusoras | EMQX Cloud Basic (gratis hasta 1M msgs/mes) | InfluxDB Cloud Free (hasta 2 buckets) | Render Starter | 85.000 |
-| 50 extrusoras | EMQX Cloud Standard | InfluxDB Cloud (uso pago) | AWS EC2 t3.medium | 420.000 |
-| 100 extrusoras | Mosquitto dedicado en VPS | InfluxDB Enterprise | AWS EC2 t3.large + RDS | 840.000 |
-
-### Consideraciones de Escalabilidad
-1. **MQTT Broker**: El broker publico HiveMQ soporta el prototipo, pero no es adecuado para produccion (sin autenticacion, sin QoS garantizado). Para 10+ dispositivos se recomienda EMQX Cloud o Mosquitto dedicado.
-2. **InfluxDB**: Con retencion de 30 dias y compresion TSM (Time Structured Merge Tree), InfluxDB comprime los datos hasta 10x, reduciendo el almacenamiento real.
-3. **Grafana**: Soporta multiples dashboards y usuarios sin incremento significativo de recursos.
-4. **Red**: Cada ESP32 requiere aproximadamente 1,5 KB/s de ancho de banda para MQTT. 50 dispositivos necesitan 75 KB/s, manejable en cualquier red.
+Estas cifras no incluyen índices, metadatos ni respaldos de InfluxDB. Al aumentar los dispositivos crecen de forma lineal el almacenamiento, los mensajes por segundo en el broker (cada dispositivo envía 2 mensajes cada 3 s, es decir 0,67 mensajes por segundo) y las consultas de Grafana. Con 10 dispositivos son unos 6,7 mensajes por segundo.
+Costos de infraestructura en la nube para 10, 50 y 100 dispositivos: no están cotizados todavía; hay que sustentarlos con precios de proveedores reales y su fecha de consulta. Para producción se recomienda un broker propio con autenticación en lugar del broker público.
 
 ## Modelo Canvas
+1. Segmentos de clientes: talleres y laboratorios de impresión 3D, emprendedores de reciclaje, instituciones educativas.
+2. Propuesta de valor: extrusora de RPET con control PID de dos zonas, bloqueo de arranque en frío, monitoreo remoto y registro histórico, con hardware de bajo costo.
+3. Canales: repositorio abierto en GitHub, documentación técnica, demostraciones académicas.
+4. Relación con clientes: soporte por GitHub y documentación consultable con el agente RAG.
+5. Fuentes de ingreso: kits de ensamblaje, servicios de instalación y capacitación (hipótesis, sin validar con clientes).
+6. Recursos clave: diseño de hardware y firmware, plataforma web y de datos, conocimiento del equipo.
+7. Actividades clave: desarrollo del firmware y la plataforma, pruebas de calidad del filamento, documentación.
+8. Alianzas clave: proveedores de componentes electrónicos, recicladores de PET, universidades.
+9. Estructura de costos: hardware del prototipo (~974.000 COP con contingencia), mano de obra, infraestructura cloud en producción (pendiente de cotizar).
 
-### 1. Segmento de Clientes
-- Talleres de impresion 3D en Colombia que buscan reducir costos de filamento.
-- Emprendedores de reciclaje de plastico PET.
-- Instituciones educativas con programas de ingenieria y sostenibilidad.
-- Fabricantes de filamento artesanal.
-
-### 2. Propuesta de Valor
-- Sistema de extrusion inteligente y monitoreado que convierte botellas PET recicladas en filamento de impresion 3D de 1.75 mm.
-- Control de temperatura preciso en dos zonas con monitoreo remoto.
-- Dashboard web accesible desde cualquier dispositivo.
-- Historico de datos para control de calidad.
-- Costo de hardware inferior a 600.000 COP con software 100% gratuito.
-
-### 3. Canales
-- Repositorio GitHub open source (github.com/Krisx306/extrusora-pet).
-- Documentacion tecnica y guia de montaje.
-- Demostraciones en ferias de tecnologia y reciclaje.
-- Redes sociales y comunidades de impresion 3D.
-
-### 4. Relacion con el Cliente
-- Soporte tecnico por GitHub Issues.
-- Documentacion RAG consultable (Flowise).
-- Comunidad de usuarios y contribuidores.
-
-### 5. Fuentes de Ingreso
-- Venta de kits de ensamblaje (hardware preconfigurado).
-- Servicios de instalacion y capacitacion.
-- Soporte tecnico premium.
-- Venta de filamento PET reciclado producido.
-
-### 6. Recursos Clave
-- Diseno de hardware y firmware open source.
-- Infraestructura cloud (Render, MQTT publico).
-- Conocimiento tecnico del equipo (control, IoT, IA).
-- Red de proveedores de componentes electronicos en Colombia.
-
-### 7. Actividades Clave
-- Desarrollo y mantenimiento del firmware y la plataforma web.
-- Pruebas de calidad del filamento producido.
-- Documentacion tecnica y manuales de usuario.
-- Investigacion de mejoras (control PID, medicion de diametro).
-
-### 8. Alianzas Clave
-- Proveedores de componentes electronicos (MercadoLibre, importadores).
-- Cooperativas de reciclaje de PET.
-- Universidades y centros de investigacion.
-- Comunidad open source de impresion 3D (RepRap, Precious Plastic).
-
-### 9. Estructura de Costos
-- Hardware por unidad: 543.000 COP.
-- Infraestructura cloud: 0 COP (prototipo), 85.000-840.000 COP (produccion).
-- Mano de obra de ensamblaje: 150.000 COP por unidad.
-- Logistica y distribucion: variable segun ubicacion.
-
-## Sostenibilidad
-
-### Impacto Ambiental
-- Cada extrusora puede procesar aproximadamente 2 kg de PET reciclado por hora.
-- En una jornada de 8 horas, una extrusora procesa 16 kg de botellas PET.
-- Esto equivale a aproximadamente 500 botellas PET de 600 ml por dia.
-- En un mes (22 dias laborales): 11.000 botellas PET recicladas.
-
-### Mejoras Futuras
-1. Control PID para mayor precision termica.
-2. Sensor de diametro del filamento (encoder optico) para retroalimentacion en lazo cerrado.
-3. Interfaz tactil (pantalla TFT) en lugar de LCD 16x2.
-4. Almacenamiento local en tarjeta SD como respaldo si se pierde WiFi.
-5. Autenticacion MQTT con TLS para entornos de produccion.
-6. App movil nativa para Android/iOS.
-
-### Limitaciones Actuales
-1. El broker MQTT publico no ofrece garantias de disponibilidad ni seguridad.
-2. El control ON-OFF tiene oscilaciones de temperatura inherentes (depende de la histeresis).
-3. El motor DM542 esta en modo de frecuencia fija (no hay retroalimentacion de torque).
-4. La medicion de RPM depende de la calibracion del disco ranurado (20 pulsos/rev).
-5. El dashboard web en Render tiene cold start (demora inicial al acceder).
+## Sostenibilidad y limitaciones
+- Valoriza botellas PET posconsumo en un producto de valor agregado (filamento).
+- Cantidad de PET procesado por hora y filamento producido: pendiente de medir en la prueba integrada.
+- Limitaciones actuales: broker MQTT público sin seguridad; lectura de RPM aún sin verificar en el equipo (devuelve 0); falta la prueba de producción de filamento; falta montar el sistema en gabinete.
+- Mejoras futuras: autotuning del PID, sensor de diámetro del filamento, broker con TLS, almacenamiento local si se pierde la red.

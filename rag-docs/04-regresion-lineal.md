@@ -1,42 +1,22 @@
-# FilarPET - Regresion Lineal
+# FilaRPET - Regresión lineal
 
-## Que predice la regresion lineal
-El modelo de regresion lineal predice la temperatura de la zona 1 (canon) de la extrusora en funcion del tiempo transcurrido desde que se activa la calefaccion.
+## Qué predice
+El modelo predice la temperatura de la zona 1 (cañón) en °C en función del tiempo transcurrido, en segundos, desde que se activa la calefacción. Ecuación: T(t) = m·t + b, con m la tasa de calentamiento (°C/s) y b la temperatura inicial (°C).
 
-## Variables
-- Variable independiente (X): tiempo en segundos desde la activacion de la calefaccion.
-- Variable dependiente (Y): temperatura medida en grados Celsius por la termocupla tipo K + MAX6675.
+## Datos utilizados (medidos y simulados)
+- Datos simulados: el notebook `colab/regresion_lineal_filarpet.ipynb` genera con numpy una curva de calentamiento con una tasa supuesta y ruido gaussiano. Son supuestos del modelo, no mediciones de la máquina.
+- Datos medidos: el ESP32-S3 publica la temperatura cada 3 s por MQTT y Telegraf la guarda en InfluxDB (campo temp1, medición `filarpet`). Hasta ahora los datos reales disponibles son temperaturas ambiente (alrededor de 22 a 23 °C) con la calefacción apagada; todavía no existe una curva de calentamiento medida.
 
-## Ecuacion del modelo
-T(t) = m * t + b
-
-Donde:
-- T es la temperatura predicha en grados Celsius.
-- t es el tiempo en segundos.
-- m es la pendiente (tasa de calentamiento en grados C por segundo). Valor tipico: 0.35 grados C/s = 21 grados C/min.
-- b es el intercepto (temperatura inicial). Valor tipico: 25 grados C (temperatura ambiente).
-
-## Metricas de evaluacion
-- R cuadrado (R²): cercano a 1.0, lo que indica que la relacion es altamente lineal durante la fase de calentamiento.
-- RMSE: aproximadamente 0.5 grados C, consistente con la resolucion del sensor MAX6675 (0.25 grados C).
-- MAE: aproximadamente 0.4 grados C.
-
-## Que tan bien funciona
-El modelo explica mas del 99% de la variabilidad de la temperatura durante la fase de calentamiento. El error promedio es menor a 1 grado C, lo cual es adecuado para estimar tiempos de precalentamiento.
-
-## Utilidad practica
-1. Estimar cuanto tiempo tarda la extrusora en alcanzar la temperatura de extrusion (tipicamente 230 grados C para PET).
-2. Detectar fallas: si la temperatura real se desvia mas de 2 grados C de la prediccion, puede indicar una resistencia danada.
-3. Planificar el inicio de produccion conociendo el tiempo de precalentamiento.
-
-## Datos utilizados
-Se utilizaron datos simulados con parametros realistas para la demostracion. En produccion, los datos se obtienen de InfluxDB (almacenados por Telegraf desde MQTT) o de la API de Grafana.
-
-Diferencia entre datos medidos y simulados:
-- Datos medidos: provienen directamente del sensor MAX6675 conectado al ESP32-S3, publicados via MQTT cada 3 segundos.
-- Datos simulados: generados con numpy usando una tasa de calentamiento de 0.35 grados C/s mas ruido gaussiano de 0.5 grados C.
+## Evaluación
+El notebook divide los datos en entrenamiento (80 %) y prueba (20 %) y calcula R², RMSE y MAE sobre el conjunto de prueba. Como hoy esos valores se calculan sobre datos simulados, no se reportan como resultados del proyecto: el R² alto de una simulación lineal sería esperable y no valida el modelo. La métrica válida es la que salga de reentrenar con datos reales de InfluxDB.
 
 ## Limitaciones
-- La regresion lineal solo es valida durante la fase de calentamiento (antes de que el control PID estabilice la temperatura).
-- Una vez que la temperatura alcanza el objetivo, el PID modula la potencia para mantener el setpoint y la relacion ya no es lineal.
-- No se incluyen variables ambientales (temperatura del aire, corrientes de aire) que afectan la tasa de calentamiento.
+- Solo es válida en la fase de calentamiento; cuando el PID estabiliza la temperatura la relación deja de ser lineal.
+- No considera variables ambientales ni la masa térmica real del cañón.
+- Pendiente: capturar una curva de calentamiento real (calefacción de la zona 1 activada desde temperatura ambiente) y repetir el entrenamiento y la prueba.
+
+## Diferencia con el RAG
+La regresión se entrena con datos numéricos para predecir una variable. El RAG en Flowise no entrena ningún modelo: recupera fragmentos de los documentos del proyecto y el modelo de lenguaje responde con esa información.
+
+## Utilidad
+Estimar el tiempo de precalentamiento hasta el rango de extrusión del RPET (225 a 235 °C, según el informe) y detectar desviaciones respecto a lo esperado.
